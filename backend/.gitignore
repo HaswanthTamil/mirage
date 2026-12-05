@@ -11,3 +11,6 @@ __pycache__/
 data/*.db
 data/*.db-wal
 data/*.db-shm
+
+# Committed backup database created by scripts/seed_db.py
+!data/demo_seeded.db

@@ -38,6 +38,14 @@ ollama pull granite3.2-vision:2b
 4. Generator drafts can also be posted to `/api/v1/challenges/seed` using the
    contract in `backend/README.md`.
 
+A committed backup database with all 10 generated tests already seeded lives at
+`backend/data/demo_seeded.db`. To use it instead of the runtime database:
+
+```bash
+cd backend
+VISBENCH_DB_PATH=./data/demo_seeded.db .venv/bin/uvicorn app.main:app --reload
+```
+
 ## Run one side
 
 Frontend only:

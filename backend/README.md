@@ -219,6 +219,26 @@ draft; images are rendered deterministically when a run needs them.
 The bundled defaults live in `data/seed_challenges.json` and are loaded lazily
 the first time an evaluation needs generated challenges.
 
+### Seeded backup database
+
+`data/demo_seeded.db` is a committed SQLite backup containing the 10 bundled
+generator drafts and no runs. Use it when you do not want to seed at runtime:
+
+```bash
+cd backend
+VISBENCH_DB_PATH=./data/demo_seeded.db .venv/bin/uvicorn app.main:app --reload
+```
+
+Rebuild it at any time; the script validates all 10 seeds and renders each one:
+
+```bash
+.venv/bin/python scripts/seed_db.py            # write data/demo_seeded.db
+.venv/bin/python scripts/seed_db.py --replace  # discard existing seeds first
+```
+
+The app's normal runtime database remains `data/evaluations.db` and is not
+tracked by git.
+
 ## Scoring
 
 Scoring is deterministic and never uses a model as a judge:
@@ -298,6 +318,7 @@ backend/
 │   └── constants.py     # domains, difficulties, prompt template
 ├── scripts/
 │   ├── make_demo_challenges.py
+│   ├── seed_db.py       # build data/demo_seeded.db with 10 drafts
 │   └── test.sh
 ├── tests/
 │   ├── generator/       # Engine 1 tests
