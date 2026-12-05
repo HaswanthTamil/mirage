@@ -1,0 +1,61 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api/client";
+import type { EvaluationRequest } from "@/lib/api/types";
+
+export const queryKeys = {
+  health: ["health"] as const,
+  models: ["models"] as const,
+  overview: ["overview"] as const,
+  evaluations: ["evaluations"] as const,
+  comparison: ["comparison"] as const,
+  report: (id: string) => ["report", id] as const,
+};
+
+export function useHealth() {
+  return useQuery({
+    queryKey: queryKeys.health,
+    queryFn: api.health,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useModels() {
+  return useQuery({ queryKey: queryKeys.models, queryFn: api.models });
+}
+
+export function useOverview() {
+  return useQuery({ queryKey: queryKeys.overview, queryFn: api.overview });
+}
+
+export function useEvaluations() {
+  return useQuery({
+    queryKey: queryKeys.evaluations,
+    queryFn: api.evaluations,
+  });
+}
+
+export function useComparison() {
+  return useQuery({ queryKey: queryKeys.comparison, queryFn: api.comparison });
+}
+
+export function useReport(id: string) {
+  return useQuery({
+    queryKey: queryKeys.report(id),
+    queryFn: () => api.report(id),
+  });
+}
+
+export function useStartEvaluation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: EvaluationRequest) => api.startEvaluation(input),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.evaluations }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overview }),
+      ]);
+    },
+  });
+}
