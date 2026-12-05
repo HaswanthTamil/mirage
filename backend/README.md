@@ -1,13 +1,18 @@
-# VisBench Multimodal Evaluation Engine (Engine 2)
+# VisBench Backend
 
-A small, local FastAPI + SQLite backend that evaluates installed Ollama vision
-models against standardized image challenges. It is deterministic, sequential,
-and has no external AI dependencies: Ollama is the only model provider.
+A local FastAPI service hosting two independent engines:
 
-This is a hackathon MVP. Engine 1 (challenge generation) is out of scope; use the
-included demo generator or import your own standardized challenge set.
+- **Engine 1 — challenge generation** (`app/generator/`): deterministic,
+  non-AI procedural rendering of chart, OCR, object, spatial, and pattern
+  challenges as canonical 1024×1024 PNGs.
+- **Engine 2 — multimodal evaluation** (`app/`): evaluates installed Ollama
+  vision models against standardized image challenges using deterministic
+  scoring and SQLite persistence.
 
-## What it does
+There are no external AI dependencies for generation, and no persistent storage
+for challenges: Engine 1 renders in memory and returns the image in the response.
+
+## Engine 2: what it does
 
 - Discovers installed models and vision capability from a local Ollama instance.
 - Runs one challenge at a time, storing every result in SQLite.
@@ -48,6 +53,46 @@ NEXT_PUBLIC_USE_MOCK_API=false NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/ap
 Open `http://localhost:3000`, import `backend/data/demo_challenges.json`, and
 start an evaluation with any installed vision model.
 
+## Engine 1: visual challenge generation
+
+Engine 1 needs no Ollama. It validates a domain-specific payload, renders it
+deterministically, and returns a canonical image with the question and answer.
+The same seed, domain data, difficulty, and renderer version always produce the
+same PNG bytes.
+
+Domains: `chart_reasoning`, `ocr`, `object_recognition`, `spatial_reasoning`,
+`pattern_recognition`.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/generate` | Generate a challenge (canonical response) |
+| `POST` | `/challenges/generate` | Same output plus `visual_data` for the frontend adapter |
+| `GET` | `/domains` | List domains and renderer versions |
+| `GET` | `/domains/{domain}/schema` | JSON Schema for that domain's `visual_data` |
+
+Example request:
+
+```json
+{
+  "domain": "ocr",
+  "difficulty": "easy",
+  "question": "What text is shown?",
+  "answer": "HELLO",
+  "answer_type": "string",
+  "visual_data": { "text": "HELLO", "font_size": 48 }
+}
+```
+
+The canonical response contains `image` (`data` as base64 PNG, `format`,
+`width`, `height`, `color_mode`, `dpi`), `question`, `answer`, `answer_type`,
+`difficulty`, and `domain`. Images are 1024×1024 RGB PNGs at 96 DPI with no
+transparency and no silent cropping.
+
+Errors: `400` invalid common request fields, `404` unsupported domain, `422`
+invalid domain data or unrenderable input, `413` oversized payload, and `500`
+internal failure. The service renders in memory, bounds concurrent renders, and
+stores nothing.
+
 ## Configuration
 
 All settings are environment variables (see `.env.example`):
@@ -60,12 +105,15 @@ All settings are environment variables (see `.env.example`):
 | `VISBENCH_CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Allowed browser origins |
 | `VISBENCH_VISION_MODELS` | empty | Extra model names treated as vision-capable |
 | `VISBENCH_VISION_PATTERNS` | built-in | Regex overrides for vision detection |
+| `VISBENCH_MAX_CONCURRENT_RENDERS` | `4` | Engine 1 concurrent render limit |
+| `VISBENCH_RENDER_TIMEOUT_SECONDS` | `20` | Engine 1 per-request render timeout |
+| `VISBENCH_MAX_REQUEST_BYTES` | `2097152` | Engine 1 request body limit (2 MiB) |
 
 Vision capability is inferred from model names (for example `llava`,
 `qwen2.5vl`, `moondream`, `gemma3`). Add unusual model names to
 `VISBENCH_VISION_MODELS` if they are not detected.
 
-## API
+## Engine 2 API
 
 Base path: `/api/v1`
 
@@ -151,7 +199,9 @@ The suite uses `tests/mock_data.py` for fully-populated run/result records and a
 fake Ollama client, so it never needs the network or a running model. Coverage
 includes:
 
-- deterministic normalization, scoring, and aggregation;
+- Engine 1 renderer determinism, canonical PNG normalization, schemas, and API
+  error/status contracts;
+- Engine 2 deterministic normalization, scoring, and aggregation;
 - request/challenge validation and fingerprint stability;
 - SQLite persistence, filtering, and JSON decoding;
 - report/overview/comparison projections;
@@ -159,15 +209,22 @@ includes:
   cancellation, and unexpected errors;
 - configuration parsing and API error mapping;
 - demo-challenge generation and determinism;
-- end-to-end API flows through `TestClient`.
+- combined-app routing that keeps both engines' error contracts intact.
 
 Layout:
 
 ```text
 backend/
 ├── app/
-│   ├── main.py          # FastAPI app, CORS, lifespan
-│   ├── api.py           # HTTP endpoints
+│   ├── main.py          # Combined FastAPI app, CORS, lifespan
+│   ├── generator/       # Engine 1: deterministic challenge generation
+│   │   ├── api/         # generation endpoints and 400 validation contract
+│   │   ├── renderers/   # chart, OCR, object, spatial, pattern renderers
+│   │   ├── schemas/     # common and domain-specific visual_data validation
+│   │   ├── core/        # registry, normalization, errors, PNG verification
+│   │   ├── services/    # challenge assembly
+│   │   └── config.py    # render limits and timeouts
+│   ├── api.py           # Engine 2 HTTP endpoints
 │   ├── orchestrator.py  # run preparation, execution, retries
 │   ├── ollama.py        # async Ollama client
 │   ├── normalization.py # type-aware response normalization
@@ -177,15 +234,18 @@ backend/
 │   ├── repository.py    # SQLite CRUD
 │   ├── schemas.py       # request validation and fingerprints
 │   ├── db.py            # schema and connections
-│   ├── config.py        # environment configuration
+│   ├── config.py        # Engine 2 environment configuration
 │   └── constants.py     # domains, difficulties, prompt template
 ├── scripts/
 │   ├── make_demo_challenges.py
 │   └── test.sh
 ├── tests/
+│   ├── generator/       # Engine 1 tests
+│   └── test_combined_app.py
 ├── requirements.txt
 └── .env.example
 ```
 
-See `docs/multimodal_evaluation_engine_prd.md` for the original requirements and
-`frontend/lib/api/types.ts` for the frontend contract this API fulfills.
+See `docs/visual_challenge_generator_prd.md` for Engine 1 requirements,
+`docs/multimodal_evaluation_engine_prd.md` for Engine 2 requirements, and
+`frontend/lib/api/types.ts` for the frontend contract.
