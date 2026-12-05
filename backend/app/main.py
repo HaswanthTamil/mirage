@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 GENERATOR_POST_PATHS = frozenset(
     {
         "/api/v1/generate",
-        "/api/v1/challenges/generate",
+        "/api/v1/challenges/standardized",
     }
 )
 

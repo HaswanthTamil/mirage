@@ -11,6 +11,7 @@ from . import config
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
     id TEXT PRIMARY KEY,
+    batch_id TEXT,
     model TEXT NOT NULL,
     model_digest TEXT,
     ollama_version TEXT,
@@ -34,6 +35,25 @@ CREATE TABLE IF NOT EXISTS runs (
     finished_at TEXT,
     duration_ms INTEGER,
     execution_mode TEXT NOT NULL DEFAULT 'live'
+);
+
+CREATE TABLE IF NOT EXISTS batches (
+    id TEXT PRIMARY KEY,
+    challenge_count INTEGER NOT NULL,
+    challenges_source TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS challenge_seeds (
+    id TEXT PRIMARY KEY,
+    domain TEXT NOT NULL,
+    difficulty TEXT NOT NULL,
+    question TEXT NOT NULL,
+    answer_json TEXT NOT NULL,
+    answer_type TEXT NOT NULL,
+    visual_data_json TEXT NOT NULL,
+    origin TEXT NOT NULL DEFAULT 'user',
+    created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS results (
@@ -73,6 +93,8 @@ CREATE INDEX IF NOT EXISTS idx_results_run ON results(run_id);
 CREATE INDEX IF NOT EXISTS idx_results_fingerprint
     ON results(run_id, challenge_fingerprint);
 CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at);
+CREATE INDEX IF NOT EXISTS idx_runs_batch ON runs(batch_id);
+CREATE INDEX IF NOT EXISTS idx_seeds_created ON challenge_seeds(created_at);
 """
 
 
@@ -104,4 +126,13 @@ def db() -> Iterator[sqlite3.Connection]:
 
 def init_db() -> None:
     with db() as conn:
+        existing = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='runs'"
+        ).fetchone()
+        if existing:
+            columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(runs)")
+            }
+            if "batch_id" not in columns:
+                conn.execute("ALTER TABLE runs ADD COLUMN batch_id TEXT")
         conn.executescript(SCHEMA)

@@ -1,0 +1,149 @@
+{
+  "challenges": [
+    {
+      "domain": "chart_reasoning",
+      "difficulty": "medium",
+      "visual_data": {
+        "chart_type": "bar",
+        "title": "Quarterly category sales",
+        "x_label": "Category",
+        "y_label": "Sales",
+        "data": {
+          "Electronics": 85,
+          "Furniture": 45,
+          "Clothing": 65
+        }
+      },
+      "question": "Which category has the highest sales?",
+      "answer": "Electronics",
+      "answer_type": "string"
+    },
+    {
+      "domain": "chart_reasoning",
+      "difficulty": "easy",
+      "visual_data": {
+        "chart_type": "bar",
+        "title": "Monthly signups",
+        "x_label": "Month",
+        "y_label": "Signups",
+        "categories": "Jan, Feb, Mar, Apr",
+        "values": "12, 30, 22, 40"
+      },
+      "question": "Which month has the lowest number of signups?",
+      "answer": "Jan",
+      "answer_type": "string"
+    },
+    {
+      "domain": "ocr",
+      "difficulty": "easy",
+      "visual_data": {
+        "text": "INV-2841",
+        "font_size": 64,
+        "rotation": 0,
+        "noise_level": 0,
+        "spacing": 4
+      },
+      "question": "What is the reference code printed on the document?",
+      "answer": "INV-2841",
+      "answer_type": "string"
+    },
+    {
+      "domain": "ocr",
+      "difficulty": "hard",
+      "visual_data": {
+        "text": "RC-7715",
+        "font_size": 42,
+        "rotation": 12,
+        "noise_level": 4,
+        "spacing": 10
+      },
+      "question": "What is the reference code printed on the document?",
+      "answer": "RC-7715",
+      "answer_type": "string"
+    },
+    {
+      "domain": "object_recognition",
+      "difficulty": "easy",
+      "visual_data": {
+        "objects": "circle, square, triangle",
+        "position": "left to right",
+        "size": 110,
+        "rotation": 0
+      },
+      "question": "How many shapes are visible in the image?",
+      "answer": 3,
+      "answer_type": "integer"
+    },
+    {
+      "domain": "object_recognition",
+      "difficulty": "medium",
+      "visual_data": {
+        "objects": "circle, circle, square",
+        "position": "scattered",
+        "size": 100,
+        "rotation": 0
+      },
+      "question": "Which shape appears twice in the scene?",
+      "answer": "circle",
+      "answer_type": "string"
+    },
+    {
+      "domain": "spatial_reasoning",
+      "difficulty": "medium",
+      "visual_data": {
+        "objects": "circle, triangle, square",
+        "relationship": "Triangle inside rectangle",
+        "containment": "inside",
+        "overlap": "none",
+        "orientation": "upright"
+      },
+      "question": "Is the triangle positioned inside the outlined rectangle?",
+      "answer": true,
+      "answer_type": "boolean"
+    },
+    {
+      "domain": "spatial_reasoning",
+      "difficulty": "hard",
+      "visual_data": {
+        "objects": "circle, triangle",
+        "relationship": "Circle left of triangle",
+        "containment": "outside",
+        "overlap": "none",
+        "orientation": "upright"
+      },
+      "question": "Is the circle positioned to the left of the triangle?",
+      "answer": true,
+      "answer_type": "boolean"
+    },
+    {
+      "domain": "pattern_recognition",
+      "difficulty": "medium",
+      "visual_data": {
+        "pattern_type": "alternating shapes",
+        "sequence": "Circle, Square, Circle, ?, Circle",
+        "grid": "3 x 2",
+        "missing_element": "second position",
+        "symmetry": "none",
+        "rotation": "0"
+      },
+      "question": "Which shape should replace the question mark?",
+      "answer": "Square",
+      "answer_type": "string"
+    },
+    {
+      "domain": "pattern_recognition",
+      "difficulty": "hard",
+      "visual_data": {
+        "pattern_type": "alternating shapes",
+        "sequence": "Triangle, Circle, Triangle, Circle, Triangle",
+        "grid": "5 x 1",
+        "missing_element": "none",
+        "symmetry": "none",
+        "rotation": "0"
+      },
+      "question": "How many triangles appear in the sequence?",
+      "answer": 3,
+      "answer_type": "integer"
+    }
+  ]
+}

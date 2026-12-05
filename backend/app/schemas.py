@@ -16,7 +16,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from PIL import Image
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from .constants import (
     ANSWER_TYPE_ALIASES,
@@ -52,19 +59,55 @@ class EvaluationSettings(BaseModel):
 class EvaluationRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    model: str = Field(min_length=1, max_length=200)
+    # The demo accepts one or more catalog models. ``model`` stays supported so
+    # older single-model clients keep working and is folded into ``models``.
+    models: list[str] = Field(default_factory=list, max_length=10)
+    model: str | None = Field(default=None, max_length=200)
     settings: EvaluationSettings = Field(default_factory=EvaluationSettings)
     # Raw challenge objects are validated individually below. This keeps one
-    # malformed challenge from rejecting the whole benchmark.
-    challenges: list[Any] = Field(min_length=1)
+    # malformed challenge from rejecting the whole benchmark. When omitted the
+    # backend renders the stored SQLite challenge seeds on demand.
+    challenges: list[Any] = Field(default_factory=list)
+    challenge_count: int | None = Field(default=None, ge=1, le=500)
+
+    @field_validator("models")
+    @classmethod
+    def model_identifiers(cls, values: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for raw in values:
+            value = raw.strip()
+            if not value:
+                raise ValueError("Model identifiers must be non-empty.")
+            if not MODEL_NAME_RE.fullmatch(value):
+                raise ValueError("Model identifier contains unsupported characters.")
+            if value not in cleaned:
+                cleaned.append(value)
+        return cleaned
 
     @field_validator("model")
     @classmethod
-    def model_identifier(cls, value: str) -> str:
+    def model_identifier(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         value = value.strip()
         if not MODEL_NAME_RE.fullmatch(value):
             raise ValueError("Model identifier contains unsupported characters.")
         return value
+
+    @model_validator(mode="after")
+    def require_models(self) -> "EvaluationRequest":
+        if self.model and self.model not in self.models:
+            self.models.insert(0, self.model)
+        if not self.models:
+            raise ValueError("Select at least one model.")
+        return self
+
+
+class SeedRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    challenges: list[Any] = Field(min_length=1, max_length=500)
+    replace: bool = False
 
 
 class ImagePayload(BaseModel):

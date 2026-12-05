@@ -39,9 +39,14 @@ export interface StandardizedChallenge extends ChallengeDraft {
 
 export interface ModelInfo {
   name: string;
+  display_name?: string;
+  parameter_size?: string;
+  family?: string;
   digest?: string;
   vision_capable: boolean;
-  source: "live" | "mock";
+  installed?: boolean;
+  ollama_name?: string;
+  source: "catalog" | "live" | "mock";
 }
 
 export interface BackendHealth {
@@ -52,6 +57,7 @@ export interface BackendHealth {
 
 export interface EvaluationRun {
   id: string;
+  batch_id?: string;
   model: string;
   model_digest?: string;
   challenge_count: number;
@@ -165,11 +171,28 @@ export interface ComparisonData {
 }
 
 export interface EvaluationRequest {
-  model: string;
+  models: string[];
+  model?: string;
   settings: {
     temperature: number;
     timeout_seconds: number;
     concurrency: 1;
   };
-  challenges: StandardizedChallenge[];
+  challenges?: StandardizedChallenge[];
+  challenge_count?: number;
+}
+
+export interface EvaluationBatch {
+  id: string;
+  batch_id: string;
+  status: EvaluationStatus;
+  challenge_count: number;
+  challenges_source: "user" | "generated";
+  created_at: string;
+  runs: EvaluationRun[];
+}
+
+export interface BatchReport {
+  batch: EvaluationBatch;
+  reports: EvaluationReport[];
 }

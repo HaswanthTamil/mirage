@@ -188,6 +188,14 @@ h3 { margin: 0; font-size: 12px; font-weight: 500; }
 .detail-cell p { margin: 0; color: var(--ink-soft); font-size: 11px; overflow-wrap: anywhere; }
 .response-block { margin: 0; padding: 9px; color: var(--ink-soft); border: 1px solid var(--line); border-radius: 3px; background: #151918; font: 10px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .warning-callout { padding: 9px 10px; color: #e6aa93; border: 1px solid #593c32; border-radius: 4px; background: #28211e; font-size: 10px; }
+.model-picker { display: grid; gap: 6px; }
+.model-option { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 4px; background: #171b19; cursor: pointer; }
+.model-option:hover { border-color: var(--line-strong); }
+.model-option.selected { border-color: var(--accent-deep); background: #1b211a; }
+.model-option.unavailable { opacity: .72; }
+.model-option input { width: 14px; height: 14px; accent-color: var(--accent); }
+.model-option-copy { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.model-option-copy strong { display: flex; align-items: center; gap: 7px; color: var(--ink-soft); font-size: 11px; font-weight: 500; }
 .upload-zone { display: grid; min-height: 122px; align-content: center; justify-items: center; gap: 7px; padding: 16px; border: 1px dashed var(--line-strong); border-radius: 4px; color: var(--muted); background: #171b19; text-align: center; }
 .upload-zone input { max-width: 240px; color: var(--muted); font-size: 10px; }
 .progress-track { height: 5px; overflow: hidden; border-radius: 4px; background: #303633; }

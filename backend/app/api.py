@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 
-from . import config, repository
+from . import catalog, challenge_store, config, generator, repository
 from .ollama import (
     OllamaClient,
     OllamaError,
@@ -15,11 +16,19 @@ from .ollama import (
     OllamaModelNotFound,
     OllamaTimeout,
     OllamaUnavailable,
-    is_vision_capable,
 )
 from .orchestrator import execute_run, prepare_run
-from .reporting import build_comparison, build_overview, build_report, result_to_api, run_to_api
-from .schemas import EvaluationRequest
+from .reporting import (
+    batch_to_api,
+    build_batch_report,
+    build_comparison,
+    build_overview,
+    build_report,
+    result_to_api,
+    run_to_api,
+)
+from .schemas import EvaluationRequest, SeedRequest
+from .utils import utc_now_iso
 
 router = APIRouter()
 
@@ -40,15 +49,80 @@ def _raise_ollama(exc: OllamaError) -> None:
     raise HTTPException(status_code=502, detail="Ollama request failed.") from exc
 
 
-def _resolve_model(requested: str, models: list[OllamaModel]) -> OllamaModel | None:
-    for model in models:
-        if model.name == requested:
-            return model
-    base = requested.split(":", 1)[0]
-    candidates = [model for model in models if model.name.split(":", 1)[0] == base]
-    if len(candidates) == 1:
-        return candidates[0]
-    return None
+def _catalog_run_model(
+    requested: str, installed: list[OllamaModel]
+) -> tuple[OllamaModel, catalog.CatalogModel]:
+    entry = catalog.resolve(requested)
+    if entry is None:
+        supported = ", ".join(item.display_name for item in catalog.CATALOG)
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Model '{requested}' is not part of the demo catalog. "
+                f"Choose one of: {supported}."
+            ),
+        )
+    match = catalog.match_installed(entry, installed)
+    if match is None:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Model '{entry.display_name}' is not installed in Ollama. "
+                f"Pull it with `ollama pull {entry.id}` first."
+            ),
+        )
+    return match, entry
+
+
+async def _resolve_models(
+    client: OllamaClient, requested: list[str]
+) -> tuple[list[tuple[OllamaModel, catalog.CatalogModel]], str | None]:
+    try:
+        installed = await client.list_models()
+    except OllamaError as exc:
+        _raise_ollama(exc)
+    resolved: list[tuple[OllamaModel, catalog.CatalogModel]] = []
+    seen: set[str] = set()
+    for name in requested:
+        match, entry = _catalog_run_model(name, installed)
+        if entry.id in seen:
+            continue
+        seen.add(entry.id)
+        resolved.append((match, entry))
+    if not resolved:
+        raise HTTPException(status_code=400, detail="Select at least one model.")
+    version = await client.version()
+    return resolved, version
+
+
+def _resolve_challenges(
+    payload: EvaluationRequest,
+) -> tuple[list[Any], str]:
+    if payload.challenges:
+        return payload.challenges, "user"
+
+    challenge_store.ensure_seed_data()
+    seeds = challenge_store.list_seeds()
+    if payload.challenge_count:
+        seeds = seeds[: payload.challenge_count]
+
+    rendered: list[Any] = []
+    for seed in seeds:
+        try:
+            rendered.append(
+                generator.render_draft(challenge_store.seed_to_draft(seed))
+            )
+        except generator.GeneratorError:
+            continue
+    if not rendered:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "No generated challenges are available. Add challenges to the "
+                "SQLite seed store or import a standardized challenge set."
+            ),
+        )
+    return rendered, "generated"
 
 
 @router.get("/health")
@@ -76,24 +150,75 @@ async def health(client: OllamaClient = Depends(get_ollama)) -> dict[str, Any]:
 async def list_models(
     client: OllamaClient = Depends(get_ollama),
 ) -> dict[str, Any]:
+    installed: list[OllamaModel] = []
+    connected = True
+    version: str | None = None
     try:
-        models = await client.list_models()
-    except OllamaError as exc:
-        _raise_ollama(exc)
-    version = await client.version()
-    return {
-        "models": [
+        installed = await client.list_models(timeout=3.0)
+        version = await client.version()
+    except OllamaError:
+        connected = False
+
+    models: list[dict[str, Any]] = []
+    for entry in catalog.CATALOG:
+        match = catalog.match_installed(entry, installed)
+        models.append(
             {
-                "name": model.name,
-                "digest": model.digest,
-                "vision_capable": is_vision_capable(model.name),
-                "source": "live",
-                "size": model.size,
+                "name": entry.id,
+                "display_name": entry.display_name,
+                "parameter_size": entry.parameter_size,
+                "family": entry.family,
+                "vision_capable": True,
+                "installed": match is not None,
+                "ollama_name": match.name if match else None,
+                "digest": match.digest if match else None,
+                "size": match.size if match else None,
+                "source": "catalog",
             }
-            for model in models
-        ],
+        )
+    return {
+        "models": models,
         "ollama_version": version,
+        "ollama_connected": connected,
     }
+
+
+@router.get("/challenges/seeds")
+async def list_seeds() -> dict[str, Any]:
+    challenge_store.ensure_seed_data()
+    seeds = challenge_store.list_seeds()
+    return {
+        "seeds": [challenge_store.public_seed(seed) for seed in seeds],
+        "count": len(seeds),
+    }
+
+
+@router.post("/challenges/seed", status_code=201)
+async def seed_challenges(payload: SeedRequest) -> dict[str, Any]:
+    try:
+        stored = challenge_store.seed_challenges(
+            payload.challenges, replace=payload.replace
+        )
+    except generator.GeneratorError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "seeded": [challenge_store.public_seed(seed) for seed in stored],
+        "count": len(stored),
+    }
+
+
+@router.delete("/challenges/seeds")
+async def reset_seeds() -> dict[str, Any]:
+    count = challenge_store.reset_to_defaults()
+    return {"count": count, "reset": True}
+
+
+@router.post("/challenges/generate")
+async def generate_challenge(payload: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return generator.render_draft(payload)
+    except generator.GeneratorError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/overview")
@@ -106,8 +231,14 @@ async def overview() -> dict[str, Any]:
 
 
 @router.get("/evaluations")
-async def list_evaluations() -> dict[str, Any]:
-    runs = repository.list_runs()
+async def list_evaluations(
+    batch_id: str | None = Query(default=None),
+) -> dict[str, Any]:
+    runs = (
+        repository.list_batch_runs(batch_id)
+        if batch_id
+        else repository.list_runs()
+    )
     return {"evaluations": [run_to_api(run) for run in runs]}
 
 
@@ -117,38 +248,37 @@ async def start_evaluation(
     background_tasks: BackgroundTasks,
     client: OllamaClient = Depends(get_ollama),
 ) -> dict[str, Any]:
-    try:
-        models = await client.list_models()
-    except OllamaError as exc:
-        _raise_ollama(exc)
+    resolved_models, version = await _resolve_models(client, payload.models)
+    raw_challenges, challenges_source = _resolve_challenges(payload)
 
-    model = _resolve_model(payload.model, models)
-    if model is None:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Model '{payload.model}' is not installed in Ollama.",
-        )
-    if not is_vision_capable(model.name):
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"Model '{model.name}' is not recognized as vision-capable. "
-                "Add it to VISBENCH_VISION_MODELS if this is a false negative."
-            ),
-        )
+    batch_id = f"batch_{uuid.uuid4().hex[:12]}"
+    batch = {
+        "id": batch_id,
+        "challenge_count": len(raw_challenges),
+        "challenges_source": challenges_source,
+        "created_at": utc_now_iso(),
+    }
+    repository.create_batch(batch)
 
-    version = await client.version()
-    run, results = prepare_run(
-        model=model.name,
-        model_digest=model.digest,
-        ollama_version=version,
-        settings=payload.settings,
-        raw_challenges=payload.challenges,
-        max_image_bytes=config.settings.max_image_bytes,
-    )
-    repository.create_run(run, results)
-    background_tasks.add_task(execute_run, run["id"], client)
-    return run_to_api(run)
+    prepared: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
+    for model, _entry in resolved_models:
+        run, results = prepare_run(
+            model=model.name,
+            model_digest=model.digest,
+            ollama_version=version,
+            settings=payload.settings,
+            raw_challenges=raw_challenges,
+            max_image_bytes=config.settings.max_image_bytes,
+            batch_id=batch_id,
+        )
+        prepared.append((run, results))
+
+    for run, results in prepared:
+        repository.create_run(run, results)
+    for run, _results in prepared:
+        background_tasks.add_task(execute_run, run["id"], client)
+
+    return batch_to_api(batch, [run for run, _ in prepared])
 
 
 @router.get("/evaluations/compare")
@@ -162,6 +292,26 @@ async def compare_evaluations(
         run["id"]: repository.get_results(run["id"]) for run in completed
     }
     return build_comparison(runs, results_by_run, run_a=run_a, run_b=run_b)
+
+
+@router.get("/evaluations/batches/{batch_id}")
+async def get_batch(batch_id: str) -> dict[str, Any]:
+    batch = repository.get_batch(batch_id)
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Evaluation batch not found.")
+    return batch_to_api(batch, repository.list_batch_runs(batch_id))
+
+
+@router.get("/evaluations/batches/{batch_id}/report")
+async def get_batch_report(batch_id: str) -> dict[str, Any]:
+    batch = repository.get_batch(batch_id)
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Evaluation batch not found.")
+    runs = repository.list_batch_runs(batch_id)
+    results_by_run = {
+        run["id"]: repository.get_results(run["id"]) for run in runs
+    }
+    return build_batch_report(batch, runs, results_by_run)
 
 
 @router.get("/evaluations/{run_id}")

@@ -88,7 +88,7 @@ def test_every_domain_returns_the_canonical_contract(client, domain):
 
 def test_challenge_studio_compatibility_route_carries_visual_data(client):
     payload = make_payload("ocr")
-    response = client.post("/api/v1/challenges/generate", json=payload)
+    response = client.post("/api/v1/challenges/standardized", json=payload)
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["visual_data"] == payload["visual_data"]

@@ -11,15 +11,30 @@ import type {
 
 export const mockModels: ModelInfo[] = [
   {
-    name: "llava:latest",
-    digest: "mock:vision-7b",
+    name: "qwen3-vl:2b",
+    display_name: "Qwen3-VL 2B",
+    parameter_size: "2B",
+    digest: "mock:qwen3-vl-2b",
     vision_capable: true,
+    installed: true,
     source: "mock",
   },
   {
-    name: "qwen2.5vl:7b",
-    digest: "mock:qwen-vl-7b",
+    name: "moondream:1.8b",
+    display_name: "Moondream 1.8B",
+    parameter_size: "1.8B",
+    digest: "mock:moondream-1.8b",
     vision_capable: true,
+    installed: true,
+    source: "mock",
+  },
+  {
+    name: "granite3.2-vision:2b",
+    display_name: "Granite 3.2 Vision 2B",
+    parameter_size: "2B",
+    digest: "mock:granite-vision-2b",
+    vision_capable: true,
+    installed: true,
     source: "mock",
   },
 ];

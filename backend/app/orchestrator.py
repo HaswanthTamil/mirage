@@ -55,6 +55,7 @@ def prepare_run(
     settings: EvaluationSettings,
     raw_challenges: list[Any],
     max_image_bytes: int,
+    batch_id: str | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     now = utc_now_iso()
     run_id = f"run_{uuid.uuid4().hex[:12]}"
@@ -124,6 +125,7 @@ def prepare_run(
 
     run = {
         "id": run_id,
+        "batch_id": batch_id,
         "model": model,
         "model_digest": model_digest,
         "ollama_version": ollama_version,

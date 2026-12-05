@@ -26,6 +26,7 @@ def run_to_api(run: dict[str, Any]) -> dict[str, Any]:
     total = int(run.get("total_challenges") or 0)
     return {
         "id": run["id"],
+        "batch_id": run.get("batch_id"),
         "model": run["model"],
         "model_digest": run.get("model_digest"),
         "challenge_count": total,
@@ -154,6 +155,48 @@ def build_report(run: dict[str, Any], results: list[dict[str, Any]]) -> dict[str
         "started_at": run.get("started_at") or run.get("created_at"),
         "finished_at": run.get("finished_at"),
         "error_message": run.get("error_message"),
+    }
+
+
+def _batch_status(runs: list[dict[str, Any]]) -> str:
+    statuses = [run.get("status") for run in runs]
+    if not statuses:
+        return "failed"
+    if any(status == "running" for status in statuses):
+        return "running"
+    if any(status == "queued" for status in statuses):
+        return "queued"
+    if all(status == "completed" for status in statuses):
+        return "completed"
+    if any(status in ("completed", "partial") for status in statuses):
+        return "partial"
+    return "failed"
+
+
+def batch_to_api(
+    batch: dict[str, Any], runs: list[dict[str, Any]]
+) -> dict[str, Any]:
+    return {
+        "id": batch["id"],
+        "batch_id": batch["id"],
+        "status": _batch_status(runs),
+        "challenge_count": int(batch.get("challenge_count") or 0),
+        "challenges_source": batch.get("challenges_source") or "user",
+        "created_at": batch.get("created_at"),
+        "runs": [run_to_api(run) for run in runs],
+    }
+
+
+def build_batch_report(
+    batch: dict[str, Any],
+    runs: list[dict[str, Any]],
+    results_by_run: dict[str, list[dict[str, Any]]],
+) -> dict[str, Any]:
+    return {
+        "batch": batch_to_api(batch, runs),
+        "reports": [
+            build_report(run, results_by_run.get(run["id"], [])) for run in runs
+        ],
     }
 
 

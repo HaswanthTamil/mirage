@@ -228,10 +228,25 @@ def test_evaluation_request_rejects_bad_model_name(challenge):
         EvaluationRequest(model="bad model!", challenges=[challenge()])
 
 
-def test_evaluation_request_requires_at_least_one_challenge():
+def test_evaluation_request_allows_an_empty_challenge_list():
+    request = EvaluationRequest(
+        model="llava:latest",
+        settings={"temperature": 0, "timeout_seconds": 120, "concurrency": 1},
+        challenges=[],
+    )
+    assert request.challenges == []
+    assert request.models == ["llava:latest"]
+
+
+def test_evaluation_request_requires_at_least_one_model():
     with pytest.raises(ValidationError):
-        EvaluationRequest(
-            model="llava:latest",
-            settings={"temperature": 0, "timeout_seconds": 120, "concurrency": 1},
-            challenges=[],
-        )
+        EvaluationRequest(challenges=[])
+
+
+def test_evaluation_request_accepts_multiple_models_and_dedupes():
+    request = EvaluationRequest(
+        models=["qwen3-vl:2b", "moondream:1.8b", "qwen3-vl:2b"],
+        challenge_count=5,
+    )
+    assert request.models == ["qwen3-vl:2b", "moondream:1.8b"]
+    assert request.challenge_count == 5

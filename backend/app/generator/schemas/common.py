@@ -143,7 +143,7 @@ class CompatibleChallengeResponse(ChallengeResponse):
     The consumer contract in ``frontend/lib/api/types.ts`` extends the draft
     with the image, so it needs ``visual_data`` to evaluate the challenge. The
     canonical ``POST /api/v1/generate`` route stays PRD-exact; the compatibility
-    route ``POST /api/v1/challenges/generate`` adds this field.
+    route ``POST /api/v1/challenges/standardized`` adds this field.
     """
 
     visual_data: dict[str, Any]

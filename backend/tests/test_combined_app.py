@@ -5,16 +5,13 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.ollama import OllamaModel
 from fakes import FakeOllama
 
 SETTINGS = {"temperature": 0, "timeout_seconds": 120, "concurrency": 1}
 
 
 def _client() -> TestClient:
-    app.state.ollama = FakeOllama(
-        models=[OllamaModel(name="llava:latest", digest="sha256:combined")]
-    )
+    app.state.ollama = FakeOllama()
     return TestClient(app)
 
 
@@ -57,8 +54,8 @@ def test_combined_app_keeps_engine_specific_validation_status_codes():
     evaluation = client.post(
         "/api/v1/evaluations",
         json={
-            "model": "llava:latest",
-            "settings": SETTINGS,
+            "model": "qwen3-vl:2b",
+            "settings": {**SETTINGS, "concurrency": 2},
             "challenges": [],
         },
     )

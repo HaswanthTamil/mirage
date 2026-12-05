@@ -75,9 +75,9 @@ async def generate_challenge(
 
 
 @router.post(
-    "/challenges/generate",
+    "/challenges/standardized",
     response_model=CompatibleChallengeResponse,
-    summary="Generate a challenge for the Challenge Studio adapter",
+    summary="Generate a challenge and echo the validated visual_data",
 )
 async def generate_challenge_compatible(
     payload: ChallengeRequest,
