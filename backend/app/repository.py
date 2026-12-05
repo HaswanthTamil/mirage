@@ -9,6 +9,7 @@ from .db import db
 
 RUN_FIELDS = {
     "id",
+    "batch_id",
     "model",
     "model_digest",
     "ollama_version",
@@ -124,6 +125,37 @@ def list_runs(limit: int = 200) -> list[dict[str, Any]]:
     with db() as conn:
         rows = conn.execute(
             "SELECT * FROM runs ORDER BY created_at DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [_row_to_run(row) for row in rows]
+
+
+def create_batch(batch: dict[str, Any]) -> None:
+    with db() as conn:
+        _insert(
+            conn,
+            "batches",
+            {
+                "id": batch["id"],
+                "challenge_count": batch["challenge_count"],
+                "challenges_source": batch["challenges_source"],
+                "created_at": batch["created_at"],
+            },
+        )
+
+
+def get_batch(batch_id: str) -> dict[str, Any] | None:
+    with db() as conn:
+        row = conn.execute(
+            "SELECT * FROM batches WHERE id = ?", (batch_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def list_batch_runs(batch_id: str) -> list[dict[str, Any]]:
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM runs WHERE batch_id = ? ORDER BY created_at, id",
+            (batch_id,),
         ).fetchall()
     return [_row_to_run(row) for row in rows]
 

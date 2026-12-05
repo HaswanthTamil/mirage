@@ -3,12 +3,7 @@ from fastapi.testclient import TestClient
 
 from app import config, repository
 from app.main import app
-from app.ollama import (
-    OllamaExecutionError,
-    OllamaModelNotFound,
-    OllamaTimeout,
-    OllamaUnavailable,
-)
+from app.ollama import OllamaUnavailable
 from app.orchestrator import prepare_run
 from app.schemas import EvaluationSettings
 
@@ -48,19 +43,17 @@ def test_health_reports_disconnected_without_raising():
     assert "not reachable" in payload["detail"]
 
 
-@pytest.mark.parametrize(
-    "error, expected_status",
-    [
-        (OllamaUnavailable("down"), 503),
-        (OllamaTimeout("slow"), 504),
-        (OllamaExecutionError("bad response"), 502),
-        (OllamaModelNotFound("missing"), 400),
-    ],
-)
-def test_models_maps_ollama_errors_to_http_status(error, expected_status):
-    client = make_client(FakeOllama(list_error=error))
+def test_models_endpoint_exposes_catalog_even_when_ollama_is_down():
+    client = make_client(
+        FakeOllama(list_error=OllamaUnavailable("Ollama is not reachable."))
+    )
     response = client.get("/api/v1/models")
-    assert response.status_code == expected_status
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ollama_connected"] is False
+    assert len(payload["models"]) == 3
+    assert all(model["installed"] is False for model in payload["models"])
+    assert all(model["vision_capable"] for model in payload["models"])
 
 
 @pytest.mark.parametrize(
@@ -79,13 +72,17 @@ def test_unknown_run_endpoints_return_404(method, path):
     assert "not found" in response.json()["detail"].lower()
 
 
-def test_empty_challenge_list_is_rejected():
+def test_empty_challenge_list_uses_generated_seeds():
     client = make_client(FakeOllama())
     response = client.post(
         "/api/v1/evaluations",
-        json={"model": "llava:latest", "settings": SETTINGS, "challenges": []},
+        json={"model": "qwen3-vl:2b", "settings": SETTINGS, "challenges": []},
     )
-    assert response.status_code == 422
+    assert response.status_code == 202, response.text
+    payload = response.json()
+    assert payload["challenges_source"] == "generated"
+    assert payload["challenge_count"] >= 1
+    assert payload["runs"][0]["challenge_count"] == payload["challenge_count"]
 
 
 def test_concurrency_greater_than_one_is_rejected(challenge):
@@ -119,13 +116,13 @@ def test_base_model_name_resolves_to_installed_tag(challenge):
     response = client.post(
         "/api/v1/evaluations",
         json={
-            "model": "llava",
+            "model": "qwen3-vl",
             "settings": SETTINGS,
             "challenges": [challenge()],
         },
     )
     assert response.status_code == 202, response.text
-    assert response.json()["model"] == "llava:latest"
+    assert response.json()["runs"][0]["model"] == "qwen3-vl:2b"
 
 
 def test_all_invalid_challenges_produce_a_failed_run(challenge):
@@ -136,22 +133,21 @@ def test_all_invalid_challenges_produce_a_failed_run(challenge):
     response = client.post(
         "/api/v1/evaluations",
         json={
-            "model": "llava:latest",
+            "model": "qwen3-vl:2b",
             "settings": SETTINGS,
             "challenges": [invalid],
         },
     )
     assert response.status_code == 202, response.text
-    run = client.get(f"/api/v1/evaluations/{response.json()['id']}").json()
+    run_id = response.json()["runs"][0]["id"]
+    run = client.get(f"/api/v1/evaluations/{run_id}").json()
     assert run["status"] == "failed"
     assert run["challenge_count"] == 1
     assert run["correct"] == 0
     assert run["execution_failures"] == 1
     assert run["accuracy"] is None
 
-    report = client.get(
-        f"/api/v1/evaluations/{response.json()['id']}/report"
-    ).json()
+    report = client.get(f"/api/v1/evaluations/{run_id}/report").json()
     assert report["summary"]["macro_accuracy"] is None
     assert report["summary"]["evaluated"] == 0
     assert len(report["results"]) == 1
@@ -179,12 +175,12 @@ def test_retry_returns_400_when_no_failures_remain(challenge):
     response = client.post(
         "/api/v1/evaluations",
         json={
-            "model": "llava:latest",
+            "model": "qwen3-vl:2b",
             "settings": SETTINGS,
             "challenges": [challenge()],
         },
     )
-    run_id = response.json()["id"]
+    run_id = response.json()["runs"][0]["id"]
     assert (
         client.get(f"/api/v1/evaluations/{run_id}").json()["status"] == "completed"
     )
@@ -216,7 +212,7 @@ def test_evaluations_endpoint_wraps_the_list(challenge):
     client.post(
         "/api/v1/evaluations",
         json={
-            "model": "llava:latest",
+            "model": "qwen3-vl:2b",
             "settings": SETTINGS,
             "challenges": [challenge()],
         },
@@ -226,12 +222,13 @@ def test_evaluations_endpoint_wraps_the_list(challenge):
     assert len(payload["evaluations"]) == 1
 
 
-def test_models_endpoint_exposes_vision_flag_and_source():
+def test_models_endpoint_exposes_catalog_entries():
     client = make_client(FakeOllama())
     payload = client.get("/api/v1/models").json()
-    assert payload["models"][0]["name"] == "llava:latest"
+    assert payload["models"][0]["name"] == "qwen3-vl:2b"
     assert payload["models"][0]["vision_capable"] is True
-    assert payload["models"][0]["source"] == "live"
+    assert payload["models"][0]["installed"] is True
+    assert payload["models"][0]["source"] == "catalog"
     assert payload["ollama_version"] == "0.5.0-test"
 
 
@@ -240,12 +237,12 @@ def test_report_and_results_endpoints_are_consistent(challenge):
     response = client.post(
         "/api/v1/evaluations",
         json={
-            "model": "llava:latest",
+            "model": "qwen3-vl:2b",
             "settings": SETTINGS,
             "challenges": [challenge()],
         },
     )
-    run_id = response.json()["id"]
+    run_id = response.json()["runs"][0]["id"]
     report = client.get(f"/api/v1/evaluations/{run_id}/report").json()
     results = client.get(f"/api/v1/evaluations/{run_id}/results").json()["results"]
     assert len(report["results"]) == len(results) == 1

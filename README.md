@@ -1,36 +1,74 @@
 # VisBench
 
-VisBench is a local-first frontend scaffold for authoring procedural visual challenges and evaluating locally hosted multimodal models. The repository keeps the Next.js app and the planned FastAPI service in sibling directories.
+VisBench is a local-first workspace for authoring procedural visual challenges and evaluating locally hosted multimodal models with Ollama. The repository contains a Next.js frontend and a FastAPI + SQLite evaluation engine.
 
-## Run the frontend
+## Run everything locally
+
+Prerequisites: Node.js, Python 3.11+, and a running Ollama at `http://localhost:11434`.
+
+```bash
+npm install --prefix frontend
+python3 -m venv backend/.venv
+backend/.venv/bin/pip install -r backend/requirements.txt
+
+ollama pull qwen3-vl:2b
+ollama pull moondream:1.8b
+ollama pull granite3.2-vision:2b
+
+./dev.mjs
+```
+
+`dev.mjs` starts both dev servers, prefixes their logs, and stops them together on Ctrl+C.
+
+- Frontend: <http://localhost:3000>
+- Backend: <http://localhost:8000> (API docs at `/docs`)
+- Override ports: `BACKEND_PORT=8001 FRONTEND_PORT=3001 ./dev.mjs`
+- The frontend is pointed at the backend automatically, so no `.env.local` is required.
+- If another Next.js dev server is already running for `frontend/`, stop it first; Next 16 allows one per project directory.
+
+## Hackathon demo flow
+
+1. Open the **Evaluations** page and select one or more of the three catalog
+   models: Qwen3-VL 2B, Moondream 1.8B, Granite 3.2 Vision 2B.
+2. Optionally import a standardized challenge JSON. Leave it empty to have the
+   generator render bundled SQLite seed drafts on demand.
+3. Click **Run models**. The backend executes runs sequentially and returns a
+   batch; the combined report compares every selected model on the same
+   challenges.
+4. Generator drafts can also be posted to `/api/v1/challenges/seed` using the
+   contract in `backend/README.md`.
+
+## Run one side
+
+Frontend only:
 
 ```bash
 npm install --prefix frontend
 npm --prefix frontend run dev
 ```
 
-Open http://localhost:3000. The frontend defaults to the explicit mock adapter; it does not claim Ollama is connected or run inference. Challenge Studio generates a deterministic PNG preview locally. Evaluation and model-comparison fixtures are labeled as examples.
+Standalone, the frontend defaults to the explicit mock adapter. To use the live API, set `NEXT_PUBLIC_USE_MOCK_API=false` and `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1` in `frontend/.env.local` (copy `frontend/.env.example`).
 
-## Frontend configuration
+Backend only:
 
-Copy `frontend/.env.example` to `frontend/.env.local` when changing the API configuration:
-
-```env
-NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1
-NEXT_PUBLIC_USE_MOCK_API=true
+```bash
+cd backend
+.venv/bin/uvicorn app.main:app --reload
 ```
 
-Set `NEXT_PUBLIC_USE_MOCK_API=false` to use the FastAPI adapter. The backend is not implemented in this frontend scaffold yet.
+Configuration is documented in `backend/README.md`; start from `backend/.env.example`.
 
 ## Project layout
 
 - `frontend/`: Next.js App Router, typed API contracts, TanStack Query hooks, mock adapter, and UI.
-- `backend/`: reserved FastAPI module layout documented in `backend/README.md`; no backend logic is included.
+- `backend/`: FastAPI evaluation engine, SQLite persistence, demo challenges, and tests.
 - `docs/`: product and engine requirements.
+- `dev.mjs`: launcher for both dev servers.
 
 ## Checks
 
 ```bash
+backend/scripts/test.sh
 npm --prefix frontend run lint
 npm --prefix frontend run build
 ```

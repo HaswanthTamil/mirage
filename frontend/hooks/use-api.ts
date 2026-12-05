@@ -11,6 +11,7 @@ export const queryKeys = {
   evaluations: ["evaluations"] as const,
   comparison: ["comparison"] as const,
   report: (id: string) => ["report", id] as const,
+  batchReport: (id: string) => ["batch-report", id] as const,
 };
 
 export function useHealth() {
@@ -53,6 +54,17 @@ export function useReport(id: string) {
     queryFn: () => api.report(id),
     refetchInterval: (query) => {
       const status = query.state.data?.status;
+      return status === "queued" || status === "running" ? 2_000 : false;
+    },
+  });
+}
+
+export function useBatchReport(id: string) {
+  return useQuery({
+    queryKey: queryKeys.batchReport(id),
+    queryFn: () => api.batchReport(id),
+    refetchInterval: (query) => {
+      const status = query.state.data?.batch.status;
       return status === "queued" || status === "running" ? 2_000 : false;
     },
   });

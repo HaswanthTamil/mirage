@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, FileJson, Play, Upload } from "lucide-react";
+import {
+  ArrowUpRight,
+  Boxes,
+  FileJson,
+  Play,
+  Upload,
+} from "lucide-react";
 import {
   EmptyState,
   ErrorState,
@@ -13,7 +19,11 @@ import {
   StatusBadge,
 } from "@/components/ui/primitives";
 import { useEvaluations, useModels, useStartEvaluation } from "@/hooks/use-api";
-import type { EvaluationRequest, StandardizedChallenge } from "@/lib/api/types";
+import type {
+  EvaluationRequest,
+  ModelInfo,
+  StandardizedChallenge,
+} from "@/lib/api/types";
 import { sampleReport } from "@/lib/api/mock-data";
 import { USE_MOCK_API } from "@/lib/api/client";
 
@@ -59,13 +69,18 @@ const isChallenge = (value: unknown): value is StandardizedChallenge => {
   return false;
 };
 
+function defaultModels(models: ModelInfo[]): string[] {
+  return models.filter((item) => item.installed !== false).map((item) => item.name);
+}
+
 export function EvaluationsPage() {
   const router = useRouter();
   const modelQuery = useModels();
   const runQuery = useEvaluations();
   const start = useStartEvaluation();
   const [challenges, setChallenges] = useState<StandardizedChallenge[]>([]);
-  const [model, setModel] = useState("");
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const [challengeCount, setChallengeCount] = useState(10);
   const [fileName, setFileName] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -74,7 +89,21 @@ export function EvaluationsPage() {
     () => modelQuery.data?.filter((item) => item.vision_capable) ?? [],
     [modelQuery.data],
   );
-  const selectedModel = model || models[0]?.name || "";
+  const selectedModels = selected ?? defaultModels(models);
+  const onlyInstalled = selectedModels.filter((name) => {
+    const model = models.find((item) => item.name === name);
+    return model ? model.installed !== false : false;
+  });
+
+  function toggleModel(name: string) {
+    setError("");
+    setSelected((current) => {
+      const active = current ?? defaultModels(models);
+      return active.includes(name)
+        ? active.filter((item) => item !== name)
+        : [...active, name];
+    });
+  }
 
   async function importFile(file?: File) {
     setError("");
@@ -114,23 +143,33 @@ export function EvaluationsPage() {
     }
   }
 
+  function clearImport() {
+    setChallenges([]);
+    setFileName("");
+    setMessage("");
+  }
+
   function startRun() {
     setError("");
-    if (!selectedModel) {
-      setError("Select an installed vision-capable model.");
+    if (!selectedModels.length) {
+      setError("Select at least one vision model.");
       return;
     }
-    if (!challenges.length) {
-      setError("Import a standardized challenge set first.");
+    if (onlyInstalled.length !== selectedModels.length) {
+      setError(
+        "One or more selected models are not installed in Ollama. Pull them first or deselect them.",
+      );
       return;
     }
     const request: EvaluationRequest = {
-      model: selectedModel,
+      models: selectedModels,
       settings: { temperature: 0, timeout_seconds: 120, concurrency: 1 },
-      challenges,
+      ...(challenges.length
+        ? { challenges }
+        : { challenge_count: challengeCount }),
     };
     start.mutate(request, {
-      onSuccess: (run) => router.push(`/evaluations/${run.id}`),
+      onSuccess: (batch) => router.push(`/evaluations/batches/${batch.id}`),
     });
   }
 
@@ -139,14 +178,14 @@ export function EvaluationsPage() {
       <PageHeading
         eyebrow="Engine 02 / Runs"
         title="Evaluations"
-        description="Submit a standardized challenge set to a local vision-capable Ollama model and inspect run state."
+        description="Choose one or more local vision models, add optional test cases, and run a deterministic benchmark."
       />
       <div className="mock-note" style={{ marginBottom: 14 }}>
         <FileJson size={14} />
         <span>
           {USE_MOCK_API
-            ? "Mock adapter is active. Model names are examples only; starting a run creates a queued placeholder and does not execute inference."
-            : "Live API mode. Status and progress are read from the evaluation backend."}
+            ? "Mock adapter is active. Starting a run creates a queued placeholder batch and does not execute inference."
+            : "Live API mode. Models are limited to the demo catalog and run against your local Ollama instance."}
         </span>
       </div>
 
@@ -154,39 +193,74 @@ export function EvaluationsPage() {
         <div className="stack">
           <Panel
             title="Start evaluation"
-            subtitle="Runs are sequential by default to limit local resource contention"
+            subtitle="Models run sequentially to limit local resource contention"
           >
             <div className="panel-body stack">
-              <div className="field-grid">
-                <div className="field">
-                  <label htmlFor="model-select">Vision model</label>
-                  <select
-                    id="model-select"
-                    className="select"
-                    value={selectedModel}
-                    onChange={(event) => setModel(event.target.value)}
-                    disabled={modelQuery.isLoading || !models.length}
-                  >
-                    {!models.length ? (
-                      <option value="">
-                        {modelQuery.isLoading
-                          ? "Loading models…"
-                          : "No models available"}
-                      </option>
-                    ) : null}
-                    {models.map((item) => (
-                      <option key={item.name} value={item.name}>
-                        {item.name}
-                        {item.source === "mock" ? " · example" : ""}
-                      </option>
-                    ))}
-                  </select>
-                  {modelQuery.isError ? (
+              <div className="field">
+                <label>Vision models</label>
+                <div className="model-picker">
+                  {models.length ? (
+                    models.map((item) => {
+                      const active = selectedModels.includes(item.name);
+                      const unavailable = item.installed === false;
+                      return (
+                        <label
+                          key={item.name}
+                          className={`model-option${active ? " selected" : ""}${
+                            unavailable ? " unavailable" : ""
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={active}
+                            onChange={() => toggleModel(item.name)}
+                          />
+                          <span className="model-option-copy">
+                            <strong>
+                              {item.display_name ?? item.name}
+                              {item.parameter_size ? (
+                                <span className="meta-chip">
+                                  {item.parameter_size}
+                                </span>
+                              ) : null}
+                            </strong>
+                            <span className="field-help mono">{item.name}</span>
+                          </span>
+                          <span
+                            className={`status-badge ${
+                              unavailable ? "disconnected" : "connected"
+                            }`}
+                          >
+                            {unavailable
+                              ? "not installed"
+                              : item.source === "mock"
+                                ? "example"
+                                : "installed"}
+                          </span>
+                        </label>
+                      );
+                    })
+                  ) : (
                     <span className="field-help">
-                      Model discovery failed: {modelQuery.error.message}
+                      {modelQuery.isLoading
+                        ? "Loading the demo model catalog…"
+                        : "No vision models are available."}
                     </span>
-                  ) : null}
+                  )}
                 </div>
+                {modelQuery.isError ? (
+                  <span className="field-help">
+                    Model discovery failed: {modelQuery.error.message}
+                  </span>
+                ) : null}
+                <span className="field-help">
+                  {USE_MOCK_API
+                    ? "Mock mode treats every catalog model as available."
+                    : "Only installed Ollama tags can run. The backend resolves the exact tag."}
+                </span>
+              </div>
+
+              <div className="field-grid">
                 <div className="field">
                   <label>Inference settings</label>
                   <div className="meta-line">
@@ -195,15 +269,43 @@ export function EvaluationsPage() {
                     <span className="meta-chip">Sequential</span>
                   </div>
                 </div>
+                <div className="field">
+                  <label htmlFor="challenge-count">
+                    Generated challenges
+                  </label>
+                  <input
+                    id="challenge-count"
+                    className="input"
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={challengeCount}
+                    disabled={challenges.length > 0}
+                    onChange={(event) =>
+                      setChallengeCount(
+                        Math.max(
+                          1,
+                          Math.min(500, Number(event.target.value) || 1),
+                        ),
+                      )
+                    }
+                  />
+                  <span className="field-help">
+                    Used only when no test-case JSON is imported. Challenges are
+                    rendered on demand from the SQLite seed store.
+                  </span>
+                </div>
               </div>
+
               <div className="field">
-                <label htmlFor="challenge-json">Challenge-set JSON</label>
+                <label htmlFor="challenge-json">Test cases (optional)</label>
                 <label className="upload-zone" htmlFor="challenge-json">
                   <Upload size={18} />
                   <strong>{fileName || "Choose a JSON challenge set"}</strong>
                   <span className="field-help">
                     Accepts one standardized challenge, an array, or an object
-                    with a challenges array.
+                    with a challenges array. Leave empty to use generated
+                    challenges.
                   </span>
                   <input
                     id="challenge-json"
@@ -214,11 +316,25 @@ export function EvaluationsPage() {
                     }
                   />
                 </label>
+                {challenges.length ? (
+                  <button className="button subtle" onClick={clearImport}>
+                    Remove imported test cases
+                  </button>
+                ) : null}
               </div>
+
               {message ? (
                 <div className="callout" role="status">
                   <strong>{challenges.length} challenges ready.</strong>{" "}
                   {message}
+                </div>
+              ) : null}
+              {!challenges.length ? (
+                <div className="callout">
+                  <strong>No test cases imported.</strong> The backend will
+                  render {challengeCount} challenge
+                  {challengeCount === 1 ? "" : "s"} from stored generator
+                  drafts when the run starts.
                 </div>
               ) : null}
               {error ? <ErrorState message={error} /> : null}
@@ -230,11 +346,17 @@ export function EvaluationsPage() {
                   className="button primary"
                   onClick={startRun}
                   disabled={
-                    start.isPending || !models.length || !challenges.length
+                    start.isPending ||
+                    !selectedModels.length ||
+                    onlyInstalled.length !== selectedModels.length
                   }
                 >
                   <Play size={14} />
-                  {start.isPending ? "Submitting…" : "Start Evaluation"}
+                  {start.isPending
+                    ? "Submitting…"
+                    : `Run ${selectedModels.length || 0} ${
+                        selectedModels.length === 1 ? "model" : "models"
+                      }`}
                 </button>
                 <Link className="button" href="/challenges">
                   Create challenges <ArrowUpRight size={13} />
@@ -245,22 +367,26 @@ export function EvaluationsPage() {
           {start.data ? (
             <Panel
               title="Latest submission"
-              subtitle="Run was accepted; current status comes from the API"
+              subtitle="Batch accepted; open it for combined results"
             >
               <div className="panel-body stack">
                 <div className="meta-line">
                   <span className="meta-chip">{start.data.id}</span>
                   <StatusBadge status={start.data.status} />
-                  <span className="meta-chip">{start.data.execution_mode}</span>
+                  <span className="meta-chip">
+                    {start.data.runs.length} model
+                    {start.data.runs.length === 1 ? "" : "s"}
+                  </span>
+                  <span className="meta-chip">
+                    {start.data.challenges_source}
+                  </span>
                 </div>
-                {start.data.completed_challenges === undefined ? (
-                  <p className="field-help">
-                    Progress details are not available from this adapter. No
-                    live progress is being simulated.
-                  </p>
-                ) : (
-                  <ProgressSummary run={start.data} />
-                )}
+                <Link
+                  className="button subtle"
+                  href={`/evaluations/batches/${start.data.id}`}
+                >
+                  <Boxes size={13} /> Open batch results
+                </Link>
               </div>
             </Panel>
           ) : null}
@@ -352,14 +478,26 @@ export function EvaluationsPage() {
                           : `${(run.duration_ms / 1000).toFixed(1)}s`}
                       </td>
                       <td>
-                        <Link
-                          className="icon-button"
-                          href={`/evaluations/${run.id}`}
-                          title="Open report"
-                          aria-label={`Open ${run.id} report`}
-                        >
-                          <ArrowUpRight size={14} />
-                        </Link>
+                        <div className="meta-line">
+                          {run.batch_id ? (
+                            <Link
+                              className="icon-button"
+                              href={`/evaluations/batches/${run.batch_id}`}
+                              title="Open combined batch results"
+                              aria-label={`Open ${run.batch_id} batch results`}
+                            >
+                              <Boxes size={14} />
+                            </Link>
+                          ) : null}
+                          <Link
+                            className="icon-button"
+                            href={`/evaluations/${run.id}`}
+                            title="Open report"
+                            aria-label={`Open ${run.id} report`}
+                          >
+                            <ArrowUpRight size={14} />
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -369,7 +507,7 @@ export function EvaluationsPage() {
           ) : !runQuery.isLoading && !runQuery.isError ? (
             <EmptyState
               title="No runs recorded"
-              detail="Import a challenge set above and start an evaluation. The example report is illustrative only."
+              detail="Select models above and start an evaluation. The example report is illustrative only."
             />
           ) : null}
         </Panel>
@@ -389,38 +527,6 @@ function StatusRow({
     <div className="field-row" style={{ justifyContent: "space-between" }}>
       <StatusBadge status={status} />
       <span className="field-help">{detail}</span>
-    </div>
-  );
-}
-
-function ProgressSummary({
-  run,
-}: {
-  run: {
-    completed_challenges?: number;
-    challenge_count: number;
-    remaining_challenges?: number;
-    correct?: number;
-    incorrect?: number;
-    execution_failures?: number;
-  };
-}) {
-  return (
-    <div className="stack">
-      <div className="progress-track">
-        <div
-          className="progress-value"
-          style={{
-            width: `${Math.min(100, ((run.completed_challenges ?? 0) / Math.max(1, run.challenge_count)) * 100)}%`,
-          }}
-        />
-      </div>
-      <span className="field-help">
-        {run.completed_challenges ?? 0} / {run.challenge_count} ·{" "}
-        {run.remaining_challenges ?? "—"} remaining · {run.correct ?? 0} correct
-        · {run.incorrect ?? 0} incorrect · {run.execution_failures ?? 0}{" "}
-        execution failures
-      </span>
     </div>
   );
 }

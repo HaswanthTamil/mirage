@@ -4,12 +4,18 @@ A small, local FastAPI + SQLite backend that evaluates installed Ollama vision
 models against standardized image challenges. It is deterministic, sequential,
 and has no external AI dependencies: Ollama is the only model provider.
 
-This is a hackathon MVP. Engine 1 (challenge generation) is out of scope; use the
-included demo generator or import your own standardized challenge set.
+This is a hackathon MVP. The demo catalog exposes exactly three local vision
+models, and the included generator can render stored challenge drafts on demand.
 
 ## What it does
 
-- Discovers installed models and vision capability from a local Ollama instance.
+- Restricts evaluations to the demo catalog: Qwen3-VL 2B, Moondream 1.8B, and
+  Granite 3.2 Vision 2B.
+- Resolves user-facing names to the installed Ollama tag and reports catalog
+  availability even when Ollama is offline.
+- Accepts one or more models per request and creates a shared evaluation batch.
+- Uses imported standardized challenges when supplied, otherwise renders stored
+  generator drafts from SQLite at run time.
 - Runs one challenge at a time, storing every result in SQLite.
 - Normalizes responses by answer type and scores them deterministically.
 - Aggregates micro accuracy (correct / evaluated) and macro accuracy (mean of
@@ -30,8 +36,16 @@ cp .env.example .env            # optional; defaults are fine
 .venv/bin/uvicorn app.main:app --reload --port 8000
 ```
 
-Generate a deterministic demo challenge set (10 challenges covering every
-domain, difficulty, and answer type):
+Pull the demo models (only the ones you want to evaluate):
+
+```bash
+ollama pull qwen3-vl:2b
+ollama pull moondream:1.8b
+ollama pull granite3.2-vision:2b
+```
+
+Alternatively regenerate the deterministic demo challenge file (10 challenges
+covering every domain, difficulty, and answer type) for a manual import:
 
 ```bash
 .venv/bin/python scripts/make_demo_challenges.py
@@ -45,8 +59,10 @@ cd ../frontend
 NEXT_PUBLIC_USE_MOCK_API=false NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1 npm run dev
 ```
 
-Open `http://localhost:3000`, import `backend/data/demo_challenges.json`, and
-start an evaluation with any installed vision model.
+Open `http://localhost:3000`, choose one or more installed catalog models, and
+optionally import a standardized challenge set. With no import, the backend
+renders the bundled SQLite seeds on demand. The combined batch report compares
+every selected model on the same challenges.
 
 ## Configuration
 
@@ -58,12 +74,12 @@ All settings are environment variables (see `.env.example`):
 | `VISBENCH_DB_PATH` | `backend/data/evaluations.db` | SQLite database path |
 | `VISBENCH_MAX_IMAGE_MB` | `12` | Max decoded image size |
 | `VISBENCH_CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Allowed browser origins |
-| `VISBENCH_VISION_MODELS` | empty | Extra model names treated as vision-capable |
-| `VISBENCH_VISION_PATTERNS` | built-in | Regex overrides for vision detection |
+| `VISBENCH_VISION_MODELS` | empty | Legacy extra names for name-based vision detection |
+| `VISBENCH_VISION_PATTERNS` | built-in | Legacy regex overrides for vision detection |
 
-Vision capability is inferred from model names (for example `llava`,
-`qwen2.5vl`, `moondream`, `gemma3`). Add unusual model names to
-`VISBENCH_VISION_MODELS` if they are not detected.
+The demo API only accepts the three catalog models in `app/catalog.py`; the
+legacy vision-detection settings remain for compatibility but do not expand the
+catalog.
 
 ## API
 
@@ -72,10 +88,16 @@ Base path: `/api/v1`
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/health` | Ollama reachability and model count |
-| `GET` | `/models` | Installed models with `vision_capable` |
+| `GET` | `/models` | Demo catalog with installation state |
 | `GET` | `/overview` | Dashboard metrics and recent activity |
+| `GET` | `/challenges/seeds` | Stored generator drafts |
+| `POST` | `/challenges/seed` | Store/upsert generator drafts (201) |
+| `DELETE` | `/challenges/seeds` | Reset the store to bundled defaults |
+| `POST` | `/challenges/generate` | Render one draft into a standardized challenge |
 | `GET` | `/evaluations` | List runs (`{ "evaluations": [...] }`) |
-| `POST` | `/evaluations` | Validate, queue, and execute a run (202) |
+| `POST` | `/evaluations` | Validate, queue, and execute a batch (202) |
+| `GET` | `/evaluations/batches/{id}` | Batch status and member runs |
+| `GET` | `/evaluations/batches/{id}/report` | Combined batch reports |
 | `GET` | `/evaluations/{id}` | Run status/progress |
 | `GET` | `/evaluations/{id}/report` | Full report for completed challenges |
 | `GET` | `/evaluations/{id}/results` | Per-challenge results |
@@ -88,31 +110,62 @@ Interactive docs are available at `http://localhost:8000/docs`.
 
 ```json
 {
-  "model": "llava:latest",
+  "models": ["qwen3-vl:2b", "moondream:1.8b"],
   "settings": { "temperature": 0, "timeout_seconds": 120, "concurrency": 1 },
-  "challenges": [
-    {
-      "image": {
-        "data": "<base64 PNG>",
-        "format": "png",
-        "width": 1024,
-        "height": 1024,
-        "color_mode": "RGB",
-        "dpi": 96
-      },
-      "question": "Which category has the highest sales?",
-      "answer": "Beta",
-      "answer_type": "string",
-      "difficulty": "easy",
-      "domain": "chart_reasoning",
-      "visual_data": {}
-    }
-  ]
+  "challenge_count": 10
+}
+```
+
+Pass `"challenges": [...]` to use imported test cases instead of generated
+seeds. `challenge_count` is optional and defaults to every stored seed. A
+single-model legacy client may still send `"model": "..."`, which is folded into
+`models`.
+
+```json
+{
+  "image": {
+    "data": "<base64 PNG>",
+    "format": "png",
+    "width": 1024,
+    "height": 1024,
+    "color_mode": "RGB",
+    "dpi": 96
+  },
+  "question": "Which category has the highest sales?",
+  "answer": "Beta",
+  "answer_type": "string",
+  "difficulty": "easy",
+  "domain": "chart_reasoning",
+  "visual_data": {}
 }
 ```
 
 Only sequential execution (`concurrency: 1`) is supported. Images must be base64
 PNG, RGB, at most 4096 px per side, and within the configured size limit.
+
+### Seeding generator drafts
+
+`POST /challenges/seed` accepts the generator input contract and stores only the
+draft; images are rendered deterministically when a run needs them.
+
+```json
+{
+  "challenges": [
+    {
+      "domain": "ocr",
+      "difficulty": "easy",
+      "question": "What is the reference code?",
+      "answer": "INV-2841",
+      "answer_type": "string",
+      "visual_data": { "text": "INV-2841", "font_size": 64 }
+    }
+  ],
+  "replace": false
+}
+```
+
+The bundled defaults live in `data/seed_challenges.json` and are loaded lazily
+the first time an evaluation needs generated challenges.
 
 ## Scoring
 
@@ -167,7 +220,10 @@ Layout:
 backend/
 ├── app/
 │   ├── main.py          # FastAPI app, CORS, lifespan
-│   ├── api.py           # HTTP endpoints
+│   ├── api.py           # HTTP endpoints, batches, seed routes
+│   ├── catalog.py       # restricted three-model demo catalog
+│   ├── generator.py     # deterministic draft renderer
+│   ├── challenge_store.py # SQLite challenge seed store
 │   ├── orchestrator.py  # run preparation, execution, retries
 │   ├── ollama.py        # async Ollama client
 │   ├── normalization.py # type-aware response normalization

@@ -23,6 +23,7 @@ import type {
   ChallengeDomain,
   ChallengeResult,
   Difficulty,
+  EvaluationReport,
   MetricPoint,
 } from "@/lib/api/types";
 
@@ -43,15 +44,10 @@ const allDifficulties = Object.keys(difficultyNames) as Difficulty[];
 
 export function EvaluationReportPage({ id }: { id: string }) {
   const query = useReport(id);
-  const [selectedId, setSelectedId] = useState("");
-  const report = query.data;
-  const selected =
-    report?.results.find((item) => item.challenge_id === selectedId) ??
-    report?.results[0];
 
   if (query.isLoading)
     return <LoadingState label="Loading evaluation report" />;
-  if (query.isError || !report)
+  if (query.isError || !query.data)
     return (
       <div className="stack">
         <ErrorState message={query.error?.message ?? "Report not found."} />
@@ -60,6 +56,21 @@ export function EvaluationReportPage({ id }: { id: string }) {
         </Link>
       </div>
     );
+
+  return <EvaluationReportView report={query.data} />;
+}
+
+export function EvaluationReportView({
+  report,
+  embedded = false,
+}: {
+  report: EvaluationReport;
+  embedded?: boolean;
+}) {
+  const [selectedId, setSelectedId] = useState("");
+  const selected =
+    report.results.find((item) => item.challenge_id === selectedId) ??
+    report.results[0];
 
   const domainScores: MetricPoint[] = allDomains.map((domain) => ({
     label: domainNames[domain],
@@ -78,19 +89,21 @@ export function EvaluationReportPage({ id }: { id: string }) {
 
   return (
     <>
-      <PageHeading
-        eyebrow={`Report / ${report.run_id}`}
-        title={`${report.model} evaluation`}
-        description={`Model digest: ${report.model_digest}`}
-        actions={
-          <>
-            <StatusBadge status={report.status} />
-            <Link className="button" href="/evaluations">
-              <ArrowLeft size={14} /> Runs
-            </Link>
-          </>
-        }
-      />
+      {embedded ? null : (
+        <PageHeading
+          eyebrow={`Report / ${report.run_id}`}
+          title={`${report.model} evaluation`}
+          description={`Model digest: ${report.model_digest}`}
+          actions={
+            <>
+              <StatusBadge status={report.status} />
+              <Link className="button" href="/evaluations">
+                <ArrowLeft size={14} /> Runs
+              </Link>
+            </>
+          }
+        />
+      )}
       {report.is_demo ? (
         <div className="mock-note" style={{ marginBottom: 14 }}>
           <CircleAlert size={14} />

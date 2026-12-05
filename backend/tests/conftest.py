@@ -25,6 +25,8 @@ def clean_database():
     with db() as conn:
         conn.execute("DELETE FROM results")
         conn.execute("DELETE FROM runs")
+        conn.execute("DELETE FROM batches")
+        conn.execute("DELETE FROM challenge_seeds")
     yield
 
 

@@ -15,7 +15,11 @@ class FakeOllama:
         list_error: OllamaError | None = None,
     ) -> None:
         self.models = models or [
-            OllamaModel(name="llava:latest", model="llava:latest", digest="sha256:llava")
+            OllamaModel(
+                name="qwen3-vl:2b",
+                model="qwen3-vl:2b",
+                digest="sha256:qwen3vl",
+            )
         ]
         self.answer_fn = answer_fn or (lambda model, question: "Electronics")
         self.failures = failures

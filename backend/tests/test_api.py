@@ -20,14 +20,16 @@ def start_evaluation(
         json={"model": model, "settings": SETTINGS, "challenges": challenges},
     )
     assert response.status_code == 202, response.text
-    return response.json()
+    payload = response.json()
+    assert payload["runs"], payload
+    return payload["runs"][0]
 
 
 def test_health_and_models():
     fake = FakeOllama(
         models=[
-            OllamaModel(name="llava:latest", digest="sha256:one"),
-            OllamaModel(name="llama3:8b", digest="sha256:two"),
+            OllamaModel(name="qwen3-vl:2b", digest="sha256:one"),
+            OllamaModel(name="moondream:latest", digest="sha256:two"),
         ]
     )
     client = make_client(fake)
@@ -35,17 +37,23 @@ def test_health_and_models():
     assert health["connected"] is True
     assert health["model_count"] == 2
 
-    models = client.get("/api/v1/models").json()["models"]
-    assert [model["name"] for model in models] == ["llava:latest", "llama3:8b"]
-    assert models[0]["vision_capable"] is True
-    assert models[1]["vision_capable"] is False
-    assert models[0]["source"] == "live"
+    payload = client.get("/api/v1/models").json()
+    models = payload["models"]
+    assert [model["name"] for model in models] == [
+        "qwen3-vl:2b",
+        "moondream:1.8b",
+        "granite3.2-vision:2b",
+    ]
+    assert [model["installed"] for model in models] == [True, True, False]
+    assert all(model["vision_capable"] for model in models)
+    assert models[0]["source"] == "catalog"
+    assert payload["ollama_connected"] is True
 
 
 def test_complete_evaluation_flow(challenge):
     fake = FakeOllama()
     client = make_client(fake)
-    run = start_evaluation(client, "llava:latest", [challenge()])
+    run = start_evaluation(client, "qwen3-vl:2b", [challenge()])
     assert run["status"] == "queued"
 
     status = client.get(f"/api/v1/evaluations/{run['id']}").json()
@@ -77,7 +85,7 @@ def test_invalid_challenge_is_reported_and_run_is_partial(challenge):
     client = make_client(fake)
     valid = challenge()
     invalid = challenge(answer="three", answer_type="integer", seed=1)
-    run = start_evaluation(client, "llava:latest", [valid, invalid])
+    run = start_evaluation(client, "qwen3-vl:2b", [valid, invalid])
 
     status = client.get(f"/api/v1/evaluations/{run['id']}").json()
     assert status["status"] == "partial"
@@ -99,7 +107,7 @@ def test_invalid_challenge_is_reported_and_run_is_partial(challenge):
 def test_retry_failed_inference_preserves_attempt_history(challenge):
     fake = FakeOllama(failures=1)
     client = make_client(fake)
-    run = start_evaluation(client, "llava:latest", [challenge()])
+    run = start_evaluation(client, "qwen3-vl:2b", [challenge()])
 
     failed = client.get(f"/api/v1/evaluations/{run['id']}").json()
     assert failed["status"] == "failed"
@@ -123,17 +131,17 @@ def test_retry_failed_inference_preserves_attempt_history(challenge):
 def test_comparison_and_overview(challenge):
     fake = FakeOllama(
         models=[
-            OllamaModel(name="llava:latest", digest="sha256:llava"),
-            OllamaModel(name="qwen2.5vl:7b", digest="sha256:qwen"),
+            OllamaModel(name="qwen3-vl:2b", digest="sha256:qwen"),
+            OllamaModel(name="moondream:latest", digest="sha256:moon"),
         ],
         answer_fn=lambda model, question: (
-            "Electronics" if model.startswith("llava") else "Furniture"
+            "Electronics" if model.startswith("qwen3-vl") else "Furniture"
         ),
     )
     client = make_client(fake)
     challenges = [challenge()]
-    first = start_evaluation(client, "llava:latest", challenges)
-    second = start_evaluation(client, "qwen2.5vl:7b", challenges)
+    first = start_evaluation(client, "qwen3-vl:2b", challenges)
+    second = start_evaluation(client, "moondream:1.8b", challenges)
 
     first_report = client.get(f"/api/v1/evaluations/{first['id']}/report").json()
     second_report = client.get(f"/api/v1/evaluations/{second['id']}/report").json()
@@ -166,7 +174,7 @@ def test_comparison_and_overview(challenge):
     assert overview["domain_scores"][0]["value"] == 50.0
 
 
-def test_non_vision_model_is_rejected(challenge):
+def test_unknown_model_is_rejected(challenge):
     fake = FakeOllama(
         models=[OllamaModel(name="llama3:8b", digest="sha256:text")]
     )
@@ -180,7 +188,7 @@ def test_non_vision_model_is_rejected(challenge):
         },
     )
     assert response.status_code == 400
-    assert "vision" in response.json()["detail"].lower()
+    assert "catalog" in response.json()["detail"].lower()
 
 
 def test_missing_model_is_rejected(challenge):
@@ -190,6 +198,20 @@ def test_missing_model_is_rejected(challenge):
         "/api/v1/evaluations",
         json={
             "model": "missing:latest",
+            "settings": SETTINGS,
+            "challenges": [challenge()],
+        },
+    )
+    assert response.status_code == 400
+    assert "catalog" in response.json()["detail"].lower()
+
+
+def test_catalog_model_that_is_not_installed_is_rejected(challenge):
+    client = make_client(FakeOllama())
+    response = client.post(
+        "/api/v1/evaluations",
+        json={
+            "model": "granite3.2-vision:2b",
             "settings": SETTINGS,
             "challenges": [challenge()],
         },

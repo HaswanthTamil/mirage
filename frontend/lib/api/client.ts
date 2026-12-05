@@ -6,8 +6,10 @@ import {
 } from "./mock-data";
 import type {
   BackendHealth,
+  BatchReport,
   ChallengeDraft,
   ComparisonData,
+  EvaluationBatch,
   EvaluationReport,
   EvaluationRequest,
   EvaluationRun,
@@ -21,13 +23,30 @@ export const API_BASE_URL =
 export const USE_MOCK_API = process.env.NEXT_PUBLIC_USE_MOCK_API !== "false";
 
 const mockRuns: EvaluationRun[] = [];
+const mockBatches = new Map<string, EvaluationBatch>();
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   });
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  if (!response.ok) {
+    let detail = `Request failed (${response.status})`;
+    try {
+      const body: unknown = await response.json();
+      if (
+        body &&
+        typeof body === "object" &&
+        "detail" in body &&
+        typeof body.detail === "string"
+      ) {
+        detail = body.detail;
+      }
+    } catch {
+      // Keep the status-based message when the body is not JSON.
+    }
+    throw new Error(detail);
+  }
   return response.json() as Promise<T>;
 }
 
@@ -95,25 +114,53 @@ export const api = {
     return request<ComparisonData>("/evaluations/compare");
   },
 
-  async startEvaluation(input: EvaluationRequest): Promise<EvaluationRun> {
+  async startEvaluation(input: EvaluationRequest): Promise<EvaluationBatch> {
     if (!USE_MOCK_API) {
-      return request<EvaluationRun>("/evaluations", {
+      return request<EvaluationBatch>("/evaluations", {
         method: "POST",
         body: JSON.stringify(input),
       });
     }
-    const run: EvaluationRun = {
-      id: `mock-${Date.now().toString(36)}`,
-      model: input.model,
-      challenge_count: input.challenges.length,
+    const batchId = `batch-mock-${Date.now().toString(36)}`;
+    const challengeCount =
+      input.challenges?.length ?? input.challenge_count ?? 10;
+    const runs: EvaluationRun[] = input.models.map((model, index) => ({
+      id: `${batchId}-${index + 1}`,
+      batch_id: batchId,
+      model,
+      challenge_count: challengeCount,
       accuracy: null,
       status: "queued",
       started_at: new Date().toISOString(),
       duration_ms: null,
       execution_mode: "mock",
+    }));
+    const batch: EvaluationBatch = {
+      id: batchId,
+      batch_id: batchId,
+      status: "queued",
+      challenge_count: challengeCount,
+      challenges_source: input.challenges?.length ? "user" : "generated",
+      created_at: new Date().toISOString(),
+      runs,
     };
-    mockRuns.unshift(run);
-    return run;
+    mockBatches.set(batchId, batch);
+    mockRuns.unshift(...runs);
+    return batch;
+  },
+
+  async batchReport(id: string): Promise<BatchReport> {
+    if (!USE_MOCK_API) {
+      return request<BatchReport>(
+        `/evaluations/batches/${encodeURIComponent(id)}/report`,
+      );
+    }
+    const batch = mockBatches.get(id);
+    if (!batch) throw new Error("Evaluation batch not found");
+    return {
+      batch,
+      reports: batch.runs.map((run) => mockReportForRun(run)),
+    };
   },
 
   async report(id: string): Promise<EvaluationReport> {
@@ -124,44 +171,7 @@ export const api = {
     if (id === sampleReport.run_id) return sampleReport;
     const run = mockRuns.find((item) => item.id === id);
     if (!run) throw new Error("Evaluation report not found");
-    return {
-      ...sampleReport,
-      run_id: run.id,
-      model: run.model,
-      model_digest: run.model_digest ?? "mock adapter · digest unavailable",
-      status: run.status,
-      is_demo: false,
-      summary: {
-        ...sampleReport.summary,
-        challenge_count: run.challenge_count,
-        evaluated: 0,
-        correct: 0,
-        incorrect: 0,
-        infrastructure_failures: 0,
-        macro_accuracy: null,
-        micro_accuracy: null,
-        average_latency_ms: null,
-        domains_covered: 0,
-      },
-      domain_scores: sampleReport.domain_scores.map((score) => ({
-        ...score,
-        value: null,
-        correct: 0,
-        total: 0,
-      })),
-      difficulty_scores: sampleReport.difficulty_scores.map((score) => ({
-        ...score,
-        value: null,
-        correct: 0,
-        total: 0,
-      })),
-      heatmap: sampleReport.heatmap.map((cell) => ({
-        ...cell,
-        accuracy: null,
-      })),
-      latency_distribution: [],
-      results: [],
-    };
+    return mockReportForRun(run);
   },
 
   async generateChallenge(
@@ -189,6 +199,47 @@ export const api = {
     };
   },
 };
+
+function mockReportForRun(run: EvaluationRun): EvaluationReport {
+  return {
+    ...sampleReport,
+    run_id: run.id,
+    model: run.model,
+    model_digest: run.model_digest ?? "mock adapter · digest unavailable",
+    status: run.status,
+    is_demo: false,
+    summary: {
+      ...sampleReport.summary,
+      challenge_count: run.challenge_count,
+      evaluated: 0,
+      correct: 0,
+      incorrect: 0,
+      infrastructure_failures: 0,
+      macro_accuracy: null,
+      micro_accuracy: null,
+      average_latency_ms: null,
+      domains_covered: 0,
+    },
+    domain_scores: sampleReport.domain_scores.map((score) => ({
+      ...score,
+      value: null,
+      correct: 0,
+      total: 0,
+    })),
+    difficulty_scores: sampleReport.difficulty_scores.map((score) => ({
+      ...score,
+      value: null,
+      correct: 0,
+      total: 0,
+    })),
+    heatmap: sampleReport.heatmap.map((cell) => ({
+      ...cell,
+      accuracy: null,
+    })),
+    latency_distribution: [],
+    results: [],
+  };
+}
 
 function rasterizeSvg(svg: string): Promise<string> {
   return new Promise((resolve, reject) => {
