@@ -25,7 +25,8 @@ for challenges: Engine 1 renders in memory and returns the image in the response
 
 ## Quick start
 
-Requires Python 3.11+ and a running Ollama at `http://localhost:11434`.
+Requires Python 3.11+. Engine 2 also requires a running Ollama at
+`http://localhost:11434`; Engine 1 works without Ollama.
 
 ```bash
 cd backend
