@@ -33,6 +33,13 @@ export function useEvaluations() {
   return useQuery({
     queryKey: queryKeys.evaluations,
     queryFn: api.evaluations,
+    refetchInterval: (query) => {
+      const runs = query.state.data;
+      const active = runs?.some(
+        (run) => run.status === "queued" || run.status === "running",
+      );
+      return active ? 2_000 : false;
+    },
   });
 }
 
@@ -44,6 +51,10 @@ export function useReport(id: string) {
   return useQuery({
     queryKey: queryKeys.report(id),
     queryFn: () => api.report(id),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === "queued" || status === "running" ? 2_000 : false;
+    },
   });
 }
 

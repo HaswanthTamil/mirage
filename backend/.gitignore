@@ -1,0 +1,13 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local environment
+.env
+
+# Runtime SQLite database (WAL/SHM included)
+data/*.db
+data/*.db-wal
+data/*.db-shm
