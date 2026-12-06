@@ -16,13 +16,13 @@ import {
 } from "recharts";
 import type { MetricPoint } from "@/lib/api/types";
 
-const axis = { fill: "#87918a", fontSize: 10, fontFamily: "IBM Plex Mono" };
-const grid = { stroke: "#343b37", strokeDasharray: "3 5" };
+const axis = { fill: "#9d9d9d", fontSize: 10, fontFamily: "IBM Plex Mono" };
+const grid = { stroke: "#3c3c3c", strokeDasharray: "3 5" };
 const tooltipStyle = {
-  background: "#202522",
-  border: "1px solid #414a44",
+  background: "#252526",
+  border: "1px solid #454545",
   borderRadius: 4,
-  color: "#e8ebe4",
+  color: "#cccccc",
   fontSize: 11,
 };
 
@@ -64,7 +64,7 @@ export function DomainBarChart({ data }: { data: MetricPoint[] }) {
           />
           <Bar
             dataKey="value"
-            fill="#9bb36f"
+            fill="#4daafc"
             radius={[0, 3, 3, 0]}
             barSize={13}
             isAnimationActive={false}
@@ -108,7 +108,7 @@ export function DifficultyChart({ data }: { data: MetricPoint[] }) {
           />
           <Bar
             dataKey="value"
-            fill="#90b8c2"
+            fill="#4ec9b0"
             radius={[3, 3, 0, 0]}
             barSize={32}
             isAnimationActive={false}
@@ -148,7 +148,7 @@ export function LatencyChart({
           <Bar
             dataKey="count"
             name="Challenges"
-            fill="#d18463"
+            fill="#ce9178"
             radius={[3, 3, 0, 0]}
             barSize={27}
             isAnimationActive={false}
@@ -170,7 +170,7 @@ export function CapabilityRadar({ data }: { data: MetricPoint[] }) {
     <div className="chart-box tall">
       <ResponsiveContainer width="100%" height="100%">
         <RadarChart data={data} outerRadius="72%">
-          <PolarGrid stroke="#414944" />
+          <PolarGrid stroke="#3c3c3c" />
           <PolarAngleAxis dataKey="label" tick={{ ...axis, fontSize: 9 }} />
           <PolarRadiusAxis
             angle={30}
@@ -184,8 +184,8 @@ export function CapabilityRadar({ data }: { data: MetricPoint[] }) {
           />
           <Radar
             dataKey="value"
-            stroke="#c8d88c"
-            fill="#9bb36f"
+            stroke="#4daafc"
+            fill="#4daafc"
             fillOpacity={0.28}
             isAnimationActive={false}
           />
