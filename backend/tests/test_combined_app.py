@@ -62,6 +62,29 @@ def test_combined_app_keeps_engine_specific_validation_status_codes():
     assert evaluation.status_code == 422
 
 
+def test_unhandled_errors_return_json_500_with_cors(monkeypatch):
+    from app import repository
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("simulated database failure")
+
+    monkeypatch.setattr(repository, "list_runs", boom)
+    app.state.ollama = FakeOllama()
+    client = TestClient(app, raise_server_exceptions=False)
+
+    response = client.get(
+        "/api/v1/evaluations",
+        headers={"Origin": "http://localhost:3000"},
+    )
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal server error."}
+    assert (
+        response.headers["access-control-allow-origin"]
+        == "http://localhost:3000"
+    )
+
+
 def test_combined_app_generates_a_challenge():
     client = _client()
     response = client.post(

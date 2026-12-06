@@ -174,6 +174,32 @@ def test_execute_run_scores_integer_answers(challenge):
     assert result["normalized_answer"] == "6"
 
 
+def test_reconcile_orphaned_runs_resolves_interrupted_work(challenge):
+    run, results = prepare([challenge()])
+    repository.create_run(run, results)
+    # Simulate a process that died while the run was in flight.
+    repository.update_run(
+        run["id"],
+        status="running",
+        started_at="2026-01-01T00:00:00+00:00",
+    )
+
+    assert orchestrator.reconcile_orphaned_runs() == 1
+
+    stored = repository.get_run(run["id"])
+    assert stored is not None
+    assert stored["status"] == "failed"
+    assert stored["finished_at"] is not None
+    assert stored["error_message"] == (
+        "Run was interrupted by a backend restart."
+    )
+    stored_results = repository.get_results(run["id"])
+    assert len(stored_results) == 1
+    assert stored_results[0]["status"] == "infrastructure_failure"
+    assert stored_results[0]["failure_kind"] == "infrastructure"
+    assert "backend restart" in stored_results[0]["failure_reason"]
+
+
 def test_execute_run_ignores_missing_runs():
     run_sync(execute_run("run_missing", FakeOllama()))
 

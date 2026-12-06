@@ -105,9 +105,19 @@ def connect() -> sqlite3.Connection:
         timeout=30,
         check_same_thread=False,
     )
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
+    try:
+        conn.row_factory = sqlite3.Row
+        # Wait for concurrent writers instead of failing immediately. The
+        # connect timeout only covers the initial lock, so keep the busy
+        # handler set for every statement too.
+        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+    except Exception:
+        # Never leak a half-configured connection when a PRAGMA fails (for
+        # example on a filesystem that does not support WAL).
+        conn.close()
+        raise
     return conn
 
 

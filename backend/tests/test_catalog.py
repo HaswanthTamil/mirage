@@ -13,6 +13,11 @@ def test_catalog_contains_exactly_the_three_demo_models():
         "Moondream 1.8B",
         "Granite 3.2 Vision 2B",
     ]
+    assert [entry.recommended_timeout_seconds for entry in catalog.CATALOG] == [
+        120,
+        120,
+        360,
+    ]
 
 
 def test_resolve_accepts_display_names_aliases_and_bare_families():

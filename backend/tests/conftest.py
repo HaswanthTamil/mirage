@@ -12,6 +12,8 @@ _TMP_DIR = tempfile.mkdtemp(prefix="visbench-tests-")
 os.environ["VISBENCH_DB_PATH"] = str(Path(_TMP_DIR) / "test.db")
 os.environ["VISBENCH_OLLAMA_URL"] = "http://ollama.test"
 os.environ["VISBENCH_VISION_MODELS"] = ""
+# Keep tests independent of a developer's backend/.env overrides.
+os.environ["VISBENCH_NUM_THREADS"] = "0"
 
 import pytest
 from PIL import Image, ImageDraw

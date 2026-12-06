@@ -229,6 +229,7 @@ def test_models_endpoint_exposes_catalog_entries():
     assert payload["models"][0]["vision_capable"] is True
     assert payload["models"][0]["installed"] is True
     assert payload["models"][0]["source"] == "catalog"
+    assert payload["models"][2]["recommended_timeout_seconds"] == 360
     assert payload["ollama_version"] == "0.5.0-test"
 
 

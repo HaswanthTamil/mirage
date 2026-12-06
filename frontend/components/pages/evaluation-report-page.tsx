@@ -10,6 +10,7 @@ import {
   DomainBarChart,
   LatencyChart,
 } from "@/components/charts/analytics-charts";
+import { ReportActions } from "@/components/report-actions";
 import {
   EmptyState,
   ErrorState,
@@ -96,6 +97,7 @@ export function EvaluationReportView({
           description={`Model digest: ${report.model_digest}`}
           actions={
             <>
+              <ReportActions runId={report.run_id} />
               <StatusBadge status={report.status} />
               <Link className="button" href="/evaluations">
                 <ArrowLeft size={14} /> Runs

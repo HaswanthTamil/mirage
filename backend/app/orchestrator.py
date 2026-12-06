@@ -202,6 +202,24 @@ def _finalize_run(run_id: str) -> None:
     )
 
 
+def reconcile_orphaned_runs() -> int:
+    """Mark runs left queued/running by a previous process as interrupted.
+
+    Background tasks do not survive a backend restart, so a run still marked
+    queued or running at startup can never make progress. Resolve its pending
+    results and roll up the aggregates so the report does not show a phantom
+    in-progress evaluation forever.
+    """
+
+    orphaned = repository.list_unfinished_runs()
+    reason = "Run was interrupted by a backend restart."
+    for run in orphaned:
+        _abort_pending(run["id"], reason)
+        _finalize_run(run["id"])
+        repository.update_run(run["id"], error_message=reason)
+    return len(orphaned)
+
+
 def _abort_pending(run_id: str, reason: str) -> None:
     for result in repository.get_pending_results(run_id):
         attempts = result.get("attempts", [])

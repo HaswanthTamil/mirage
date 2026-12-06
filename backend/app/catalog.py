@@ -19,6 +19,7 @@ class CatalogModel:
     parameter_size: str
     family: str
     aliases: tuple[str, ...] = field(default_factory=tuple)
+    recommended_timeout_seconds: int = 120
 
     def matches(self, requested: str) -> bool:
         value = requested.strip().lower()
@@ -73,6 +74,9 @@ CATALOG: tuple[CatalogModel, ...] = (
             "granite3.2vision:2b",
             "granite 3.2 vision 2b",
         ),
+        # CPU inference takes roughly 220-245s per image on the demo machine.
+        # 360s leaves headroom while staying under the 600s API limit.
+        recommended_timeout_seconds=360,
     ),
 )
 

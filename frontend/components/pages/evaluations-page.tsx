@@ -94,6 +94,17 @@ export function EvaluationsPage() {
     const model = models.find((item) => item.name === name);
     return model ? model.installed !== false : false;
   });
+  const timeoutSeconds = Math.max(
+    120,
+    ...selectedModels.map(
+      (name) =>
+        models.find((item) => item.name === name)
+          ?.recommended_timeout_seconds ?? 120,
+    ),
+  );
+  const slowModel = selectedModels
+    .map((name) => models.find((item) => item.name === name))
+    .find((item) => (item?.recommended_timeout_seconds ?? 120) > 120);
 
   function toggleModel(name: string) {
     setError("");
@@ -163,7 +174,7 @@ export function EvaluationsPage() {
     }
     const request: EvaluationRequest = {
       models: selectedModels,
-      settings: { temperature: 0, timeout_seconds: 120, concurrency: 1 },
+      settings: { temperature: 0, timeout_seconds: timeoutSeconds, concurrency: 1 },
       ...(challenges.length
         ? { challenges }
         : { challenge_count: challengeCount }),
@@ -265,9 +276,15 @@ export function EvaluationsPage() {
                   <label>Inference settings</label>
                   <div className="meta-line">
                     <span className="meta-chip">Temperature 0</span>
-                    <span className="meta-chip">Timeout 120s</span>
+                    <span className="meta-chip">Timeout {timeoutSeconds}s</span>
                     <span className="meta-chip">Sequential</span>
                   </div>
+                  {slowModel ? (
+                    <span className="field-help">
+                      {slowModel.display_name ?? slowModel.name} is CPU-heavy;
+                      each challenge is allowed up to {timeoutSeconds}s.
+                    </span>
+                  ) : null}
                 </div>
                 <div className="field">
                   <label htmlFor="challenge-count">

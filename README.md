@@ -2,6 +2,8 @@
 
 VisBench is a local-first workspace for authoring procedural visual challenges and evaluating locally hosted multimodal models with Ollama. The repository contains a Next.js frontend and a FastAPI backend hosting two engines: deterministic challenge generation (Engine 1) and SQLite-backed evaluation (Engine 2).
 
+New here? See [`SETUP.md`](SETUP.md) for a step-by-step fresh-machine setup and troubleshooting.
+
 ## Run everything locally
 
 Prerequisites: Node.js, Python 3.11+, and a running Ollama at `http://localhost:11434`.

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, Layers } from "lucide-react";
+import { ReportActions } from "@/components/report-actions";
 import {
   EmptyState,
   ErrorState,
@@ -17,6 +18,18 @@ import { useBatchReport } from "@/hooks/use-api";
 export function BatchReportPage({ id }: { id: string }) {
   const query = useBatchReport(id);
   const [selectedRunId, setSelectedRunId] = useState("");
+  const [printAll, setPrintAll] = useState(false);
+
+  useEffect(() => {
+    if (!printAll) return;
+    const reset = () => setPrintAll(false);
+    window.addEventListener("afterprint", reset);
+    const timer = window.setTimeout(() => window.print(), 400);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("afterprint", reset);
+    };
+  }, [printAll]);
 
   if (query.isLoading)
     return <LoadingState label="Loading multi-model evaluation" />;
@@ -48,6 +61,10 @@ export function BatchReportPage({ id }: { id: string }) {
         }`}
         actions={
           <>
+            <ReportActions
+              batchId={batch.id}
+              onPrint={() => setPrintAll(true)}
+            />
             <StatusBadge status={batch.status} />
             <Link className="button" href="/evaluations">
               <ArrowLeft size={14} /> Runs
@@ -129,14 +146,21 @@ export function BatchReportPage({ id }: { id: string }) {
       </Panel>
 
       <div style={{ marginTop: 14 }}>
-        {selected ? (
-          <EvaluationReportView report={selected} embedded />
-        ) : (
+        {reports.length === 0 ? (
           <EmptyState
             title="No model reports"
             detail="This batch does not contain any evaluation runs."
           />
-        )}
+        ) : printAll ? (
+          reports.map((report) => (
+            <section className="report-section" key={report.run_id}>
+              <h2 className="report-section-title">{report.model}</h2>
+              <EvaluationReportView report={report} embedded />
+            </section>
+          ))
+        ) : selected ? (
+          <EvaluationReportView report={selected} embedded />
+        ) : null}
       </div>
     </>
   );

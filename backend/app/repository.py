@@ -129,6 +129,15 @@ def list_runs(limit: int = 200) -> list[dict[str, Any]]:
     return [_row_to_run(row) for row in rows]
 
 
+def list_unfinished_runs() -> list[dict[str, Any]]:
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM runs WHERE status IN ('queued', 'running') "
+            "ORDER BY created_at"
+        ).fetchall()
+    return [_row_to_run(row) for row in rows]
+
+
 def create_batch(batch: dict[str, Any]) -> None:
     with db() as conn:
         _insert(

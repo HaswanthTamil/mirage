@@ -13,6 +13,31 @@ const endpoints = [
     "/evaluations/{id}/report",
     "Retrieve aggregate metrics and individual results.",
   ],
+  [
+    "GET",
+    "/evaluations/{id}/report.json",
+    "Download a run report as a JSON attachment.",
+  ],
+  [
+    "GET",
+    "/evaluations/{id}/report.md",
+    "Download a run report as a Markdown attachment.",
+  ],
+  [
+    "GET",
+    "/evaluations/batches/{id}/report",
+    "Retrieve every model report in a multi-model batch.",
+  ],
+  [
+    "GET",
+    "/evaluations/batches/{id}/report.json",
+    "Download all model reports as a JSON attachment.",
+  ],
+  [
+    "GET",
+    "/evaluations/batches/{id}/report.md",
+    "Download all model reports as a Markdown attachment.",
+  ],
   ["GET", "/evaluations/{id}/results", "Page through challenge-level results."],
   ["POST", "/evaluations/{id}/retry", "Retry failed inference requests only."],
   [

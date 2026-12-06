@@ -5,7 +5,16 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+)
+from fastapi.responses import JSONResponse
 
 from . import catalog, challenge_store, config, generator, repository
 from .ollama import (
@@ -26,6 +35,13 @@ from .reporting import (
     build_report,
     result_to_api,
     run_to_api,
+)
+from .report_export import (
+    attachment_headers,
+    batch_export_filename,
+    render_batch_markdown,
+    render_run_markdown,
+    run_export_filename,
 )
 from .schemas import EvaluationRequest, SeedRequest
 from .utils import utc_now_iso
@@ -169,6 +185,7 @@ async def list_models(
                 "parameter_size": entry.parameter_size,
                 "family": entry.family,
                 "vision_capable": True,
+                "recommended_timeout_seconds": entry.recommended_timeout_seconds,
                 "installed": match is not None,
                 "ollama_name": match.name if match else None,
                 "digest": match.digest if match else None,
@@ -302,8 +319,14 @@ async def get_batch(batch_id: str) -> dict[str, Any]:
     return batch_to_api(batch, repository.list_batch_runs(batch_id))
 
 
-@router.get("/evaluations/batches/{batch_id}/report")
-async def get_batch_report(batch_id: str) -> dict[str, Any]:
+def _build_run_report(run_id: str) -> dict[str, Any]:
+    run = repository.get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Evaluation run not found.")
+    return build_report(run, repository.get_results(run_id))
+
+
+def _build_batch_report(batch_id: str) -> dict[str, Any]:
     batch = repository.get_batch(batch_id)
     if batch is None:
         raise HTTPException(status_code=404, detail="Evaluation batch not found.")
@@ -312,6 +335,32 @@ async def get_batch_report(batch_id: str) -> dict[str, Any]:
         run["id"]: repository.get_results(run["id"]) for run in runs
     }
     return build_batch_report(batch, runs, results_by_run)
+
+
+@router.get("/evaluations/batches/{batch_id}/report")
+async def get_batch_report(batch_id: str) -> dict[str, Any]:
+    return _build_batch_report(batch_id)
+
+
+@router.get("/evaluations/batches/{batch_id}/report.json")
+async def download_batch_report_json(batch_id: str) -> JSONResponse:
+    report = _build_batch_report(batch_id)
+    filename = batch_export_filename(report, "json")
+    return JSONResponse(
+        content=report,
+        headers=attachment_headers(filename),
+    )
+
+
+@router.get("/evaluations/batches/{batch_id}/report.md")
+async def download_batch_report_markdown(batch_id: str) -> Response:
+    report = _build_batch_report(batch_id)
+    filename = batch_export_filename(report, "md")
+    return Response(
+        content=render_batch_markdown(report),
+        media_type="text/markdown; charset=utf-8",
+        headers=attachment_headers(filename),
+    )
 
 
 @router.get("/evaluations/{run_id}")
@@ -324,10 +373,28 @@ async def get_evaluation(run_id: str) -> dict[str, Any]:
 
 @router.get("/evaluations/{run_id}/report")
 async def get_report(run_id: str) -> dict[str, Any]:
-    run = repository.get_run(run_id)
-    if run is None:
-        raise HTTPException(status_code=404, detail="Evaluation run not found.")
-    return build_report(run, repository.get_results(run_id))
+    return _build_run_report(run_id)
+
+
+@router.get("/evaluations/{run_id}/report.json")
+async def download_run_report_json(run_id: str) -> JSONResponse:
+    report = _build_run_report(run_id)
+    filename = run_export_filename(report, "json")
+    return JSONResponse(
+        content=report,
+        headers=attachment_headers(filename),
+    )
+
+
+@router.get("/evaluations/{run_id}/report.md")
+async def download_run_report_markdown(run_id: str) -> Response:
+    report = _build_run_report(run_id)
+    filename = run_export_filename(report, "md")
+    return Response(
+        content=render_run_markdown(report),
+        media_type="text/markdown; charset=utf-8",
+        headers=attachment_headers(filename),
+    )
 
 
 @router.get("/evaluations/{run_id}/results")

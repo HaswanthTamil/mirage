@@ -42,6 +42,7 @@ export interface ModelInfo {
   display_name?: string;
   parameter_size?: string;
   family?: string;
+  recommended_timeout_seconds?: number;
   digest?: string;
   vision_capable: boolean;
   installed?: boolean;

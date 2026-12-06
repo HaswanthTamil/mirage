@@ -618,6 +618,8 @@ h3 { margin: 0; color: #cccccc; font-size: 11.5px; font-weight: 600; }
 .tab-button.active { color: #ffffff; border-color: var(--accent-strong); }
 .split-layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
 .stack { display: grid; gap: 12px; }
+.report-section + .report-section { margin-top: 22px; }
+.report-section-title { margin: 0 0 12px; padding-bottom: 8px; color: var(--ink); border-bottom: 1px solid var(--line); font-size: 18px; font-weight: 500; }
 
 .callout { padding: 10px 12px; color: #b8c8d4; border-left: 2px solid var(--accent-strong); background: #1c2a33; font-size: 11px; }
 .callout strong { color: #d6e4ee; font-weight: 600; }
@@ -752,4 +754,87 @@ h3 { margin: 0; color: #cccccc; font-size: 11.5px; font-weight: 600; }
   .panel-body { padding: 11px; }
   .data-table th, .data-table td { padding-right: 9px; padding-left: 9px; }
   .status-bar-right .status-item:not(:last-child) { display: none; }
+}
+
+/*
+ * Print / Save as PDF.
+ *
+ * The app is dark by default; printing that palette wastes ink and crushes
+ * chart contrast. This block swaps in a light palette, removes navigation and
+ * action chrome, and keeps report blocks from splitting across pages.
+ */
+@media print {
+  @page { size: A4; margin: 14mm; }
+
+  :root {
+    color-scheme: light;
+    --page: #ffffff;
+    --surface: #ffffff;
+    --surface-raised: #f6f7f4;
+    --surface-soft: #f1f2ee;
+    --line: #d9dcd5;
+    --line-strong: #b7bcb2;
+    --ink: #141716;
+    --ink-soft: #2e332f;
+    --muted: #59605a;
+    --quiet: #7a8179;
+    --accent: #5f7a2f;
+    --accent-deep: #49611f;
+  }
+
+  html, body { background: #fff !important; color: var(--ink); }
+  .sidebar, .topbar, .heading-actions, .no-print { display: none !important; }
+  .app-shell { display: block; }
+  .main-column { min-height: 0; margin-left: 0 !important; }
+  .content { width: 100%; max-width: none; padding: 0; }
+
+  .page-heading { margin-bottom: 16px; }
+  .content > .stack { gap: 10px; }
+  .stat { break-inside: avoid; }
+  .panel { border-color: var(--line); background: #fff; }
+  .stat { background: #fff; }
+  .panel-header { border-color: var(--line); break-after: avoid; }
+  .data-table-wrap { overflow: visible !important; }
+  .data-table { white-space: normal; }
+  .data-table th { border-color: var(--line); }
+  .data-table td { border-color: #e5e7e1; }
+  .data-table th, .data-table td { padding: 3px 6px; font-size: 9px; }
+  .data-table tr { break-inside: avoid; }
+
+  .mock-note { color: #6b5a25; border-color: #e2d5a8; background: #fbf7ea; }
+  .warning-callout { color: #8a3d25; border-color: #eccfc4; background: #fcf1ed; }
+  .response-block, .json-output { color: #222; border-color: #d9dcd5; background: #f6f7f4; }
+  .heatmap .na { color: var(--quiet); border-color: var(--line); }
+  .heatmap .low { color: #6d2f1d; background: #f3ded6; }
+  .heatmap .mid { color: #5d4a18; background: #f4ead0; }
+  .heatmap .high { color: #33491b; background: #e6efd7; }
+  .detail-image, .preview-art { background: #fff; }
+  .detail-image { max-height: 220px; }
+  .report-section-title { border-color: var(--line); }
+  .report-section + .report-section { break-before: page; }
+
+  /* Recharts draws with inline presentation attributes; CSS wins over those. */
+  .recharts-text,
+  .recharts-cartesian-axis-tick-value,
+  .recharts-polar-angle-axis-tick-value {
+    fill: #444b45 !important;
+  }
+  .recharts-cartesian-grid line,
+  .recharts-polar-grid-angle line,
+  .recharts-polar-grid-concentric circle {
+    stroke: #ccd0c8 !important;
+  }
+  .recharts-legend-item-text { color: #333 !important; }
+  .recharts-tooltip-wrapper { display: none !important; }
+
+  .chart-box,
+  .stat-grid,
+  .dashboard-grid,
+  .heatmap,
+  .explorer-layout > .data-table-wrap,
+  .report-section-title {
+    break-inside: avoid;
+  }
+  .explorer-layout { grid-template-columns: minmax(0, 1fr); }
+  a[href]::after { content: none !important; }
 }

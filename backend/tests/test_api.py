@@ -46,6 +46,11 @@ def test_health_and_models():
     ]
     assert [model["installed"] for model in models] == [True, True, False]
     assert all(model["vision_capable"] for model in models)
+    assert [model["recommended_timeout_seconds"] for model in models] == [
+        120,
+        120,
+        360,
+    ]
     assert models[0]["source"] == "catalog"
     assert payload["ollama_connected"] is True
 

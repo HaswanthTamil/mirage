@@ -18,6 +18,7 @@ from .generator.api.routes import router as generator_router
 from .generator.config import SETTINGS as GENERATOR_SETTINGS
 from .generator.core.errors import ChallengeError, PayloadTooLargeError
 from .ollama import OllamaClient
+from .orchestrator import reconcile_orphaned_runs
 
 logging.basicConfig(
     level=logging.INFO,
@@ -36,6 +37,12 @@ GENERATOR_POST_PATHS = frozenset(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    orphaned = reconcile_orphaned_runs()
+    if orphaned:
+        logger.warning(
+            "Resolved %d interrupted run(s) left by a previous process.",
+            orphaned,
+        )
     client = OllamaClient(config.settings.ollama_base_url)
     app.state.ollama = client
     app.state.render_semaphore = asyncio.Semaphore(
@@ -112,6 +119,32 @@ async def challenge_error_handler(
         status_code=exc.status_code,
         content={"error": error},
     )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    """Return a JSON 500 that browsers can read through CORS.
+
+    Starlette's catch-all handler runs outside ``CORSMiddleware``, so without
+    re-adding the CORS header the browser turns an unexpected backend error
+    into an opaque ``NetworkError`` / "Failed to fetch".
+    """
+
+    logger.exception(
+        "Unhandled error while serving %s %s", request.method, request.url.path
+    )
+    response = JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error."},
+    )
+    origin = request.headers.get("origin")
+    if origin and origin in config.settings.cors_origins:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Vary"] = "Origin"
+    return response
 
 
 # Engine 2 (evaluation) keeps FastAPI's default validation and HTTP error
