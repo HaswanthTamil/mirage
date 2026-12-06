@@ -10,6 +10,7 @@ import {
   Command,
   GitCompareArrows,
   LayoutDashboard,
+  Radio,
   Shapes,
 } from "lucide-react";
 import { useHealth } from "@/hooks/use-api";
@@ -18,6 +19,7 @@ const navigation = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/challenges", label: "Challenge Studio", icon: Shapes },
   { href: "/evaluations", label: "Evaluations", icon: Activity },
+  { href: "/results", label: "Last Run", icon: Radio },
   { href: "/comparison", label: "Model Comparison", icon: GitCompareArrows },
   { href: "/docs", label: "Documentation", icon: BookOpenText },
 ];
@@ -26,6 +28,7 @@ const routeTitles: Record<string, string> = {
   "/": "Overview",
   "/challenges": "Challenge Studio",
   "/evaluations": "Evaluations",
+  "/results": "Last Run",
   "/comparison": "Model Comparison",
   "/docs": "Documentation",
 };

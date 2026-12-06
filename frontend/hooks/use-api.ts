@@ -48,10 +48,11 @@ export function useComparison() {
   return useQuery({ queryKey: queryKeys.comparison, queryFn: api.comparison });
 }
 
-export function useReport(id: string) {
+export function useReport(id: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.report(id),
     queryFn: () => api.report(id),
+    enabled: enabled && Boolean(id),
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       return status === "queued" || status === "running" ? 2_000 : false;
