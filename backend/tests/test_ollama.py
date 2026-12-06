@@ -97,7 +97,11 @@ def test_chat_payload_and_timing_metadata():
     payload = captured["payload"]
     assert payload["model"] == "llava"
     assert payload["stream"] is False
-    assert payload["options"] == {"temperature": 0}
+    assert payload["think"] is False
+    assert payload["options"] == {
+        "temperature": 0,
+        "num_predict": 128,
+    }
     assert payload["messages"][0]["images"] == ["aW1hZ2U="]
     assert "Which category?" in payload["messages"][0]["content"]
     assert result.content == "Electronics"

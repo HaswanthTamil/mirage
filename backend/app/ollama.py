@@ -102,6 +102,16 @@ class OllamaClient:
             timeout=httpx.Timeout(10.0, connect=5.0),
         )
 
+    @staticmethod
+    def _options(temperature: float) -> dict[str, Any]:
+        options: dict[str, Any] = {
+            "temperature": temperature,
+            "num_predict": config.settings.max_output_tokens,
+        }
+        if config.settings.num_threads > 0:
+            options["num_thread"] = config.settings.num_threads
+        return options
+
     async def close(self) -> None:
         await self._client.aclose()
 
@@ -179,7 +189,9 @@ class OllamaClient:
                 }
             ],
             "stream": False,
-            "options": {"temperature": temperature},
+            # Disable chain-of-thought where supported so answers stay short.
+            "think": False,
+            "options": self._options(temperature),
         }
         started = time.perf_counter()
         try:

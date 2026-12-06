@@ -31,7 +31,10 @@ export function LiveResultsPage() {
   const runs = useMemo(() => runsQuery.data ?? [], [runsQuery.data]);
   const [selectedRunId, setSelectedRunId] = useState("");
 
-  const activeRun = runs.find((run) => run.id === selectedRunId) ?? runs[0];
+  const activeRun =
+    runs.find((run) => run.id === selectedRunId) ??
+    runs.find((run) => run.status === "running" || run.status === "queued") ??
+    runs[0];
   const reportQuery = useReport(activeRun?.id ?? "", Boolean(activeRun));
   const report = reportQuery.data;
 

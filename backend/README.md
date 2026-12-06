@@ -122,6 +122,8 @@ All settings are environment variables (see `.env.example`):
 | `VISBENCH_OLLAMA_URL` | `http://localhost:11434` | Ollama base URL |
 | `VISBENCH_DB_PATH` | `backend/data/evaluations.db` | SQLite database path |
 | `VISBENCH_MAX_IMAGE_MB` | `12` | Max decoded image size |
+| `VISBENCH_MAX_OUTPUT_TOKENS` | `128` | `num_predict` cap for each answer |
+| `VISBENCH_NUM_THREADS` | `0` | Pin Ollama CPU threads; `0` uses Ollama's own detection |
 | `VISBENCH_CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Allowed browser origins |
 | `VISBENCH_VISION_MODELS` | empty | Legacy extra names for name-based vision detection |
 | `VISBENCH_VISION_PATTERNS` | built-in | Legacy regex overrides for vision detection |

@@ -62,6 +62,8 @@ class Settings:
     db_path: Path
     cors_origins: tuple[str, ...]
     max_image_bytes: int
+    max_output_tokens: int
+    num_threads: int
     vision_patterns: tuple[str, ...]
     vision_allowlist: tuple[str, ...]
 
@@ -82,6 +84,13 @@ class Settings:
             db_path=Path(db_path).expanduser(),
             cors_origins=origins,
             max_image_bytes=_env_int("VISBENCH_MAX_IMAGE_MB", 12) * 1024 * 1024,
+            # A single-answer prompt should never need a long generation. Capping
+            # tokens keeps CPU-only vision models from rambling past the request
+            # timeout (Qwen3-VL otherwise spends thousands of tokens "thinking").
+            max_output_tokens=_env_int("VISBENCH_MAX_OUTPUT_TOKENS", 128),
+            # Ollama sometimes picks a very small thread count on CPU. Set this
+            # to pin inference to more cores; 0 keeps Ollama's auto-detection.
+            num_threads=_env_int("VISBENCH_NUM_THREADS", 0),
             vision_patterns=patterns,
             vision_allowlist=_env_tuple("VISBENCH_VISION_MODELS"),
         )
